@@ -36,6 +36,9 @@ type Rule struct {
 	// Private: no se descarga por GET /files/{id}/url sino por el endpoint del
 	// modulo, que deja registro en la bitacora (documentos de huespedes).
 	Private bool
+	// OwnerRead: quien subio el archivo tambien lo puede ver aunque no tenga
+	// los permisos de Read (p. ej. su propia selfie de marcaje).
+	OwnerRead bool
 }
 
 var imageTypes = []string{"image/png", "image/jpeg", "image/webp"}
@@ -94,9 +97,10 @@ var Rules = map[string]Rule{
 		Types: append([]string{"application/pdf"}, imageTypes...), MaxBytes: 15 << 20,
 	},
 	// Foto opcional al marcar entrada o salida (fase 5, Persona B, app B15).
-	// Solo la ve quien administra la asistencia.
+	// La ve quien administra la asistencia y la propia persona (su historial).
 	"attendance/selfie": {
 		Upload: authz.HRAttendanceOwn, Read: []authz.Permission{authz.HRAttendanceManage}, Types: imageTypes, MaxBytes: 5 << 20,
+		OwnerRead: true,
 	},
 	// Fotos del chat (fase 6, Persona B). Quien ve la conversacion recibe la
 	// URL firmada en el mensaje.
@@ -128,9 +132,11 @@ type File struct {
 	SizeBytes   int64      `db:"size_bytes"`
 	Status      string     `db:"status"`
 	CreatedAt   time.Time  `db:"created_at"`
+	UploadedBy  *uuid.UUID `db:"uploaded_by_user_id"`
 }
 
-const fileColumns = `id, s3_key, module, kind, entity_type, entity_id, content_type, size_bytes, status, created_at`
+const fileColumns = `id, s3_key, module, kind, entity_type, entity_id, content_type, size_bytes, status, created_at,
+	uploaded_by_user_id`
 
 // PresignRequest es el cuerpo de POST /files/presign-upload.
 type PresignRequest struct {
@@ -289,7 +295,8 @@ func (s *Service) DownloadURL(ctx context.Context, c Caller, id uuid.UUID) (URLR
 		return URLResponse{}, err
 	}
 	rule, ok := Rules[f.Module+"/"+f.Kind]
-	if !ok || rule.Private || f.Status != "ready" || !canRead(rule, c) {
+	owner := rule.OwnerRead && f.UploadedBy != nil && *f.UploadedBy == c.UserID
+	if !ok || rule.Private || f.Status != "ready" || !(canRead(rule, c) || owner) {
 		return URLResponse{}, ErrFileNotFound
 	}
 	url, err := s.storage.PresignDownload(ctx, c.TenantID, f.S3Key, storage.DownloadTTL)
