@@ -76,7 +76,7 @@ func (s *Service) CreateTenant(ctx context.Context, in TenantCreate) (Tenant, er
 }
 
 // CreateTenantBy crea un tenant y aprovisiona su schema en una sola
-// transaccion: registro, schema, migraciones, siete roles, administrador
+// transaccion: registro, schema, migraciones, roles de sistema, administrador
 // (membresia o invitacion) y bitacora de plataforma. Si cualquier paso falla
 // no queda nada (fase01.md §3.2).
 func (s *Service) CreateTenantBy(ctx context.Context, actor *uuid.UUID, in TenantCreate) (Tenant, error) {
@@ -146,7 +146,7 @@ func validCreate(in TenantCreate) (TenantCreate, error) {
 }
 
 // provision inserta el tenant, crea su schema con las migraciones de tenant y
-// siembra los siete roles de sistema con la matriz del PRD.
+// siembra los roles de sistema con la matriz del PRD.
 func (s *Service) provision(ctx context.Context, q database.Querier, in TenantCreate) (Tenant, error) {
 	repo := NewRepository(q)
 	existing, err := repo.GetBySlug(ctx, in.Slug)

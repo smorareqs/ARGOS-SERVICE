@@ -22,7 +22,7 @@ func NewService(db *database.DB, log *slog.Logger) *Service {
 	return &Service{db: db, log: log}
 }
 
-// SeedSystemRoles deja los siete roles de sistema del tenant con los permisos
+// SeedSystemRoles deja los roles de sistema del tenant con los permisos
 // de SystemRoles. Opera sobre la transaccion del llamador (el alta de tenant la
 // incluye en su transaccion atomica) y es idempotente: solo reescribe, y sube
 // la version de permisos, de los roles cuyos permisos cambiaron.

@@ -42,6 +42,10 @@ const (
 	// EventMaintenanceDue: un preventivo entro en su anticipacion y genero
 	// su ticket. Data: PlanDueEvent. Destinatario: el responsable del plan.
 	EventMaintenanceDue = "maintenance.due"
+	// EventTicketScheduled: el jefe de mantenimiento le puso (o quito) dia en
+	// el cronograma (fase07.md §4.2). Data: TicketEvent. Destinatario: el
+	// asignado, si hay.
+	EventTicketScheduled = "ticket.scheduled"
 )
 
 // TicketEvent es el Data de los eventos de tickets.

@@ -102,6 +102,11 @@ var (
 		{"carlos.ruiz@argos.gt", "Carlos Ruiz", map[string]authz.RoleKey{
 			"garrent": authz.RoleSupervisor, "costa_limpia": authz.RoleAdmin,
 		}},
+		// Fase 7: roles que pidio el cliente en la demo y otra limpiadora para
+		// los cambios de turno.
+		{"elena.cux@garrent.gt", "Elena Cux", map[string]authz.RoleKey{"garrent": authz.RoleHousekeeper}},
+		{"mario.estrada@garrent.gt", "Mario Estrada", map[string]authz.RoleKey{"garrent": authz.RoleMaintenanceLead}},
+		{"carmen.ajanel@garrent.gt", "Carmen Ajanel", map[string]authz.RoleKey{"garrent": authz.RoleCleaner}},
 	}
 )
 
@@ -158,6 +163,8 @@ func seedPhases(ctx context.Context, services app.Services, db *database.DB, ids
 		func() error { return seedHR(ctx, services, ids) },
 		func() error { return seedBilling(ctx, db, ids) },
 		func() error { return seedInvitations(ctx, services, db, ids) },
+		func() error { return seedShifts(ctx, services, db, ids) },
+		func() error { return seedRosterPlan(ctx, services, db, ids) },
 	}
 	for _, step := range steps {
 		if err := step(); err != nil {

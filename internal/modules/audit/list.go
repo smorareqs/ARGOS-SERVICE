@@ -76,6 +76,10 @@ const selectRecord = `SELECT l.id, l.actor_user_id, u.full_name AS actor_name, u
          WHEN 'payroll_entry' THEN (SELECT x.full_name || ' · ' || pp.name FROM payroll_entries x
                                     JOIN payroll_periods pp ON pp.id = x.period_id WHERE x.id = l.entity_id)
          WHEN 'payroll_settings' THEN 'Configuración de nómina'
+         -- Fase 7: solicitudes y turnos.
+         WHEN 'employee_request' THEN (SELECT ru.full_name FROM employee_requests x JOIN employees re ON re.id = x.employee_id
+                                      JOIN shared.users ru ON ru.id = re.user_id WHERE x.id = l.entity_id)
+         WHEN 'shift_template' THEN (SELECT x.name FROM shift_templates x WHERE x.id = l.entity_id)
          WHEN 'disciplinary_action' THEN (SELECT du.full_name FROM disciplinary_actions x JOIN employees de ON de.id = x.employee_id
                                          JOIN shared.users du ON du.id = de.user_id WHERE x.id = l.entity_id)
        END AS entity_label,

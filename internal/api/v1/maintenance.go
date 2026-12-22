@@ -267,10 +267,27 @@ func registerPlans(grp huma.API, svc *maintenance.Service, guard *api.Guard) {
 		out, err := svc.Metrics(ctx, p.Actor())
 		return &metricsOutput{Body: out}, err
 	}))
+	huma.Register(grp, huma.Operation{
+		OperationID: "maintenance-schedule", Method: http.MethodGet, Path: "/maintenance/schedule", Summary: "Cronograma",
+		Description: "Preventivos proyectados por su frecuencia, ordenes con dia y las incidencias abiertas sin dia, " +
+			"del alcance (fase07.md §4.2). Rango de hasta 62 dias.",
+		Middlewares: read, Errors: []int{http.StatusUnprocessableEntity},
+	}, authed(func(ctx context.Context, p auth.Principal, in *struct {
+		From string `query:"from" format:"date" required:"true"`
+		To   string `query:"to" format:"date" required:"true"`
+	},
+	) (*scheduleOutput, error) {
+		out, err := svc.Schedule(ctx, p.Actor(), in.From, in.To)
+		return &scheduleOutput{Body: out}, err
+	}))
 }
 
 type metricsOutput struct {
 	Body maintenance.Metrics
+}
+
+type scheduleOutput struct {
+	Body maintenance.Schedule
 }
 
 type ticketsInput struct {
@@ -386,6 +403,19 @@ func registerTicketFlow(grp huma.API, svc *maintenance.Service, guard *api.Guard
 		Middlewares: guard.RequireAnyPermission(authz.MaintenanceAssign, authz.MaintenanceManage), Errors: errs,
 	}, authed(func(ctx context.Context, p auth.Principal, in *ticketAssignInput) (*ticketOutput, error) {
 		out, err := svc.Assign(ctx, p.Actor(), in.TicketID, in.Body)
+		return &ticketOutput{Body: out}, err
+	}))
+	huma.Register(grp, huma.Operation{
+		OperationID: "schedule-ticket", Method: http.MethodPost, Path: "/tickets/{ticket_id}/schedule", Summary: "Programar",
+		Description: "Pone el dia de la orden en el cronograma (null lo quita). Con assignee_id o vendor_id tambien asigna. " +
+			"Solo abiertas, asignadas o en curso. Publica ticket.scheduled.",
+		Middlewares: guard.RequireAnyPermission(authz.MaintenanceAssign, authz.MaintenanceManage), Errors: errs,
+	}, authed(func(ctx context.Context, p auth.Principal, in *struct {
+		TicketID uuid.UUID `path:"ticket_id" format:"uuid"`
+		Body     maintenance.TicketSchedule
+	},
+	) (*ticketOutput, error) {
+		out, err := svc.ScheduleTicket(ctx, p.Actor(), in.TicketID, in.Body)
 		return &ticketOutput{Body: out}, err
 	}))
 	huma.Register(grp, huma.Operation{

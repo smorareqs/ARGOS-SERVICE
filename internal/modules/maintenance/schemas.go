@@ -248,6 +248,7 @@ type TicketRead struct {
 	VendorID      *uuid.UUID `db:"vendor_id" json:"vendor_id" format:"uuid" nullable:"true"`
 	VendorName    *string    `db:"vendor_name" json:"vendor_name" nullable:"true"`
 	TaskID        *uuid.UUID `db:"task_id" json:"task_id" format:"uuid" nullable:"true" doc:"Tarea de mantenimiento generada al asignar a un colaborador."`
+	ScheduledFor  *string    `db:"scheduled_for" json:"scheduled_for" format:"date" nullable:"true" doc:"Dia en que va la persona o el proveedor (cronograma)."`
 	Resolution    *string    `db:"resolution" json:"resolution" nullable:"true"`
 	Cost          *float64   `db:"cost" json:"cost" nullable:"true" doc:"GTQ."`
 	PhotosCount   int        `db:"photos_count" json:"photos_count"`
@@ -260,10 +261,10 @@ type TicketRead struct {
 // TicketEventRead es un paso de la linea de tiempo.
 type TicketEventRead struct {
 	ID        uuid.UUID      `db:"id" json:"id" format:"uuid"`
-	Type      string         `db:"type" json:"type" enum:"created,updated,assigned,started,resolved,closed,rejected,reopened"`
+	Type      string         `db:"type" json:"type" enum:"created,updated,assigned,scheduled,started,resolved,closed,rejected,reopened"`
 	ActorID   *uuid.UUID     `db:"actor_user_id" json:"actor_user_id" format:"uuid" nullable:"true"`
 	ActorName *string        `db:"actor_name" json:"actor_name" nullable:"true" doc:"Vacio = el sistema."`
-	Data      map[string]any `db:"data" json:"data" doc:"Segun el tipo: assignee_name, vendor_name, note, reason, resolution, cost, fields."`
+	Data      map[string]any `db:"data" json:"data" doc:"Segun el tipo: assignee_name, vendor_name, scheduled_for, note, reason, resolution, cost, fields."`
 	CreatedAt time.Time      `db:"created_at" json:"created_at"`
 }
 

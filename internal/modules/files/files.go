@@ -29,7 +29,9 @@ import (
 // Rule define quien sube y quien ve un tipo de archivo. Cada modulo agrega
 // las suyas (append-only).
 type Rule struct {
-	Upload   authz.Permission
+	Upload authz.Permission
+	// OrUpload: otros permisos que tambien dejan subir (basta uno).
+	OrUpload []authz.Permission
 	Read     []authz.Permission // cualquiera; vacio = cualquier miembro
 	Types    []string
 	MaxBytes int64
@@ -81,6 +83,39 @@ var Rules = map[string]Rule{
 		Upload: authz.HRDisciplinaryManage, Read: []authz.Permission{authz.HRDisciplinaryManage},
 		Types: append([]string{"application/pdf"}, imageTypes...), MaxBytes: 15 << 20,
 	},
+	// Fotos y videos del chat, interno y con huespedes (fase07.md §4.6). Son
+	// privados: el modulo chat (Persona B) firma sus URL solo para quien
+	// participa en la conversacion.
+	"chat/photo": {
+		Upload: authz.ChatInternal, OrUpload: []authz.Permission{authz.ChatGuest},
+		Read: []authz.Permission{authz.ChatInternal, authz.ChatGuest}, Types: imageTypes, MaxBytes: 15 << 20, Private: true,
+	},
+	"chat/video": {
+		Upload: authz.ChatInternal, OrUpload: []authz.Permission{authz.ChatGuest},
+		Read: []authz.Permission{authz.ChatInternal, authz.ChatGuest}, Types: videoTypes, MaxBytes: 100 << 20, Private: true,
+	},
+	// Constancia de una solicitud de permiso (cita medica, IGSS, citacion).
+	// Privada: GET /hr/requests firma la URL solo para quien ve la solicitud.
+	"hr_requests/attachment": {
+		Upload: authz.HRRequestsOwn, OrUpload: []authz.Permission{authz.HRRequestsManage},
+		Read:  []authz.Permission{authz.HRRequestsTeam, authz.HRRequestsManage},
+		Types: append([]string{"application/pdf"}, imageTypes...), MaxBytes: 10 << 20, Private: true,
+	},
+}
+
+var videoTypes = []string{"video/mp4", "video/quicktime", "video/webm"}
+
+// CanUpload indica si alguno de los permisos deja subir este tipo de archivo.
+func (r Rule) CanUpload(perms map[authz.Permission]bool) bool {
+	if perms[r.Upload] {
+		return true
+	}
+	for _, p := range r.OrUpload {
+		if perms[p] {
+			return true
+		}
+	}
+	return false
 }
 
 // Errores del modulo.
@@ -175,7 +210,7 @@ func (s *Service) PresignUpload(ctx context.Context, c Caller, in PresignRequest
 	if !ok {
 		return PresignResponse{}, ErrUnsupported.WithField("body.kind")
 	}
-	if !c.Permissions[rule.Upload] {
+	if !rule.CanUpload(c.Permissions) {
 		return PresignResponse{}, errForbidden
 	}
 	contentType := strings.ToLower(strings.TrimSpace(in.ContentType))
@@ -219,7 +254,7 @@ func (s *Service) Confirm(ctx context.Context, c Caller, id uuid.UUID) (FileRead
 			return FileRead{}, err
 		}
 		rule, ok := Rules[f.Module+"/"+f.Kind]
-		if !ok || !c.Permissions[rule.Upload] {
+		if !ok || !rule.CanUpload(c.Permissions) {
 			return FileRead{}, ErrFileNotFound
 		}
 		if f.Status == "ready" {

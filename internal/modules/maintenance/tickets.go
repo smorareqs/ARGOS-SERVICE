@@ -26,7 +26,8 @@ const selectTicket = `
 	       t.asset_id, a.name AS asset_name, a.category AS asset_category, t.plan_id, mp.name AS plan_name,
 	       t.title, t.description, t.urgency, t.status,
 	       t.reported_by_user_id, ur.full_name AS reporter_name, t.assigned_to, ua.full_name AS assignee_name,
-	       t.vendor_id, v.name AS vendor_name, t.task_id, t.resolution, t.cost::float8 AS cost,
+	       t.vendor_id, v.name AS vendor_name, t.task_id, to_char(t.scheduled_for, 'YYYY-MM-DD') AS scheduled_for,
+	       t.resolution, t.cost::float8 AS cost,
 	       (SELECT count(*)::int FROM files f WHERE f.entity_type = 'maintenance_ticket' AND f.entity_id = t.id
 	          AND f.status = 'ready' AND f.deleted_at IS NULL) AS photos_count,
 	       t.resolved_at, t.closed_at, t.created_at, t.updated_at

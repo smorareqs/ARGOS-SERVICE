@@ -32,6 +32,7 @@ import (
 	"github.com/smorareqs/argos-service/internal/modules/employees"
 	"github.com/smorareqs/argos-service/internal/modules/files"
 	"github.com/smorareqs/argos-service/internal/modules/health"
+	"github.com/smorareqs/argos-service/internal/modules/hrrequests"
 	"github.com/smorareqs/argos-service/internal/modules/maintenance"
 	"github.com/smorareqs/argos-service/internal/modules/payroll"
 	"github.com/smorareqs/argos-service/internal/modules/properties"
@@ -71,6 +72,9 @@ type Services struct {
 	APIKeyLimiter *ratelimit.Limiter
 	// Configuracion que necesita el cliente web (mapa real).
 	Client ClientConfig
+	// Fase 7 (Persona A): solicitudes del colaborador y cuadro de turnos.
+	// Publica hr_request.* (B: push).
+	HRRequests *hrrequests.Service
 }
 
 // ClientConfig es lo que la web pide al iniciar sesion (GET /client-config).
@@ -160,6 +164,8 @@ func NewServices(cfg config.Config, db *database.DB, log *slog.Logger) (Services
 		APIKeys:       apikeys.NewService(db, log.With("module", "apikeys")),
 		APIKeyLimiter: ratelimit.PerMinute(cfg.RateLimitAPIKey),
 		Client:        ClientConfig{MapsKey: cfg.GoogleMapsKey, MapsMapID: cfg.GoogleMapsMapID},
+
+		HRRequests: hrrequests.NewService(db, store, bus, log.With("module", "hrrequests")),
 	}, nil
 }
 

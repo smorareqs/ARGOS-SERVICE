@@ -19,7 +19,7 @@ import (
 // Administracion de roles y miembros de una empresa (fase01.md §3.7:
 // /tenants/{id}/roles y /tenants/{id}/members).
 //
-// Decision (2026-11-21): los siete roles de sistema son de solo lectura en
+// Decision (2026-11-21): los roles de sistema son de solo lectura en
 // cada empresa; su matriz la mantiene ARGOS y `migrate up` la sincroniza. Las
 // empresas ajustan permisos creando roles personalizados (p. ej. duplicando
 // uno de sistema).

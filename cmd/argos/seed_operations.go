@@ -149,6 +149,9 @@ var demoOperations = map[string]demoOps{
 			{"luis.torres@garrent.gt", "Técnico de mantenimiento", "per_day", 260, true, "2023-09-04"},
 			{"diego.castillo@garrent.gt", "Técnico de mantenimiento", "per_hour", 38, false, "2025-06-16"},
 			{"sofia.mendez@garrent.gt", "Agente de seguridad", "fixed_monthly", 5200, true, "2024-01-08"},
+			{"elena.cux@garrent.gt", "Ama de llaves", "fixed_monthly", 6200, true, "2022-08-01"},
+			{"mario.estrada@garrent.gt", "Jefe de mantenimiento", "fixed_monthly", 7400, true, "2021-05-03"},
+			{"carmen.ajanel@garrent.gt", "Colaboradora de limpieza", "per_cleaning", 165, true, "2024-07-15"},
 		},
 	},
 	"costa_limpia": {

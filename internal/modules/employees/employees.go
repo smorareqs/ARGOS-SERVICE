@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -44,13 +45,36 @@ var (
 	ErrEmergency        = apperr.New(apperr.KindValidation, "El contacto de emergencia necesita nombre y teléfono.")
 	ErrScheduleRange    = apperr.New(apperr.KindValidation, "Cada bloque debe terminar después de empezar.")
 	ErrScheduleOverlap  = apperr.New(apperr.KindValidation, "Hay bloques que se cruzan el mismo día.")
+	ErrArea             = apperr.New(apperr.KindValidation, "Elige un área válida.")
 )
+
+// Areas del colaborador (fase07.md §2).
+var Areas = []string{"housekeeping", "maintenance", "front_desk", "security", "admin", "other"}
+
+// AreaForRole es el area por defecto segun el rol de sistema de la persona.
+func AreaForRole(role string) string {
+	switch role {
+	case "cleaner", "housekeeper":
+		return "housekeeping"
+	case "maintenance", "maintenance_lead":
+		return "maintenance"
+	case "security":
+		return "security"
+	case "admin", "supervisor":
+		return "admin"
+	}
+	return "other"
+}
 
 const selectEmployee = `SELECT e.id, e.user_id, u.full_name, u.email, e.employee_code, e.position,
        to_char(e.hire_date, 'YYYY-MM-DD') AS hire_date, to_char(e.termination_date, 'YYYY-MM-DD') AS termination_date,
        e.document_type, e.document_number, e.igss_number, e.nit, e.pay_type, e.pay_rate::float8 AS pay_rate,
        e.on_payroll, e.emergency_contact->>'name' AS emergency_name, e.emergency_contact->>'phone' AS emergency_phone,
-       e.emergency_contact->>'relation' AS emergency_relation, e.notes, e.created_at, e.updated_at,
+       e.emergency_contact->>'relation' AS emergency_relation, e.notes, e.area, e.created_at, e.updated_at,
+       (SELECT jsonb_build_object('starts_on', to_char(r.starts_on, 'YYYY-MM-DD'), 'cycle_days', r.cycle_days,
+                                  'slots', (SELECT jsonb_agg(sl.shift_template_id ORDER BY sl.position)
+                                            FROM employee_rotation_slots sl WHERE sl.rotation_id = r.id))
+        FROM employee_rotations r WHERE r.employee_id = e.id) AS rotation,
        COALESCE((SELECT jsonb_agg(jsonb_build_object('weekday', s.weekday, 'starts_at', to_char(s.starts_at, 'HH24:MI'),
                                                      'ends_at', to_char(s.ends_at, 'HH24:MI'))
                                   ORDER BY s.weekday, s.starts_at)
@@ -96,6 +120,9 @@ func (s *Service) Create(ctx context.Context, actor authz.Actor, in EmployeeCrea
 		PayType: in.PayType, PayRate: in.PayRate, OnPayroll: in.OnPayroll, EmergencyName: in.EmergencyName,
 		EmergencyPhone: in.EmergencyPhone, EmergencyRelation: in.EmergencyRelation, Notes: in.Notes,
 	}
+	if in.Area != nil {
+		d.Area = *in.Area
+	}
 	if in.EmployeeCode != nil {
 		d.Code = *in.EmployeeCode
 	}
@@ -109,6 +136,13 @@ func (s *Service) Create(ctx context.Context, actor authz.Actor, in EmployeeCrea
 	return database.InTxValue(ctx, s.db, func(q database.Querier) (EmployeeRead, error) {
 		if err := checkNewEmployee(ctx, q, actor.TenantID, in.UserID); err != nil {
 			return EmployeeRead{}, err
+		}
+		if d.Area == "" {
+			area, err := roleArea(ctx, q, actor.TenantID, in.UserID)
+			if err != nil {
+				return EmployeeRead{}, err
+			}
+			d.Area = area
 		}
 		if err := ensureCode(ctx, q, &d, nil); err != nil {
 			return EmployeeRead{}, err
@@ -196,6 +230,7 @@ type employeeData struct {
 	OnPayroll                                bool
 	EmergencyName, EmergencyPhone            *string
 	EmergencyRelation, Notes                 *string
+	Area                                     string
 }
 
 var (
@@ -226,6 +261,9 @@ func (d *employeeData) prepare() error {
 		return ErrEmergency.WithField("body.emergency_phone")
 	}
 	d.PayRate = math.Round(d.PayRate*100) / 100
+	if d.Area != "" && !slices.Contains(Areas, d.Area) {
+		return ErrArea.WithField("body.area")
+	}
 	return nil
 }
 
@@ -279,6 +317,7 @@ func merge(cur EmployeeRead, in EmployeeUpdate) employeeData {
 		Code: deref(in.EmployeeCode, cur.EmployeeCode), Position: deref(in.Position, cur.Position),
 		HireDate: deref(in.HireDate, cur.HireDate), PayType: deref(in.PayType, cur.PayType),
 		PayRate: deref(in.PayRate, cur.PayRate), OnPayroll: deref(in.OnPayroll, cur.OnPayroll),
+		Area: deref(in.Area, cur.Area),
 	}
 	d.TerminationDate = optional.Apply(cur.TerminationDate, in.TerminationDate)
 	d.DocumentType = optional.Apply(cur.DocumentType, in.DocumentType)
@@ -311,10 +350,10 @@ func insert(ctx context.Context, q database.Querier, userID uuid.UUID, d employe
 	var id uuid.UUID
 	err = q.QueryRow(ctx, `
 		INSERT INTO employees (user_id, employee_code, position, hire_date, termination_date, document_type,
-		                       document_number, igss_number, nit, pay_type, pay_rate, on_payroll, emergency_contact, notes)
-		VALUES ($1, $2, $3, $4::date, $5::date, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
+		                       document_number, igss_number, nit, pay_type, pay_rate, on_payroll, emergency_contact, notes, area)
+		VALUES ($1, $2, $3, $4::date, $5::date, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id`,
 		userID, d.Code, d.Position, d.HireDate, d.TerminationDate, d.DocumentType, d.DocumentNumber, d.IGSSNumber,
-		d.NIT, d.PayType, d.PayRate, d.OnPayroll, contact, d.Notes).Scan(&id)
+		d.NIT, d.PayType, d.PayRate, d.OnPayroll, contact, d.Notes, d.Area).Scan(&id)
 	return id, err
 }
 
@@ -326,11 +365,22 @@ func update(ctx context.Context, q database.Querier, id uuid.UUID, d employeeDat
 	_, err = q.Exec(ctx, `
 		UPDATE employees SET employee_code = $2, position = $3, hire_date = $4::date, termination_date = $5::date,
 		       document_type = $6, document_number = $7, igss_number = $8, nit = $9, pay_type = $10, pay_rate = $11,
-		       on_payroll = $12, emergency_contact = $13, notes = $14, updated_at = now()
+		       on_payroll = $12, emergency_contact = $13, notes = $14, area = $15, updated_at = now()
 		WHERE id = $1`,
 		id, d.Code, d.Position, d.HireDate, d.TerminationDate, d.DocumentType, d.DocumentNumber, d.IGSSNumber,
-		d.NIT, d.PayType, d.PayRate, d.OnPayroll, contact, d.Notes)
+		d.NIT, d.PayType, d.PayRate, d.OnPayroll, contact, d.Notes, d.Area)
 	return err
+}
+
+// roleArea es el area por defecto de la persona segun su rol en la empresa.
+func roleArea(ctx context.Context, q database.Querier, tenantID, userID uuid.UUID) (string, error) {
+	var key string
+	err := q.QueryRow(ctx, `SELECT r.key FROM shared.memberships m JOIN shared.roles r ON r.id = m.role_id
+		WHERE m.tenant_id = $1 AND m.user_id = $2`, tenantID, userID).Scan(&key)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "other", nil
+	}
+	return AreaForRole(key), err
 }
 
 // checkNewEmployee: la persona es de la empresa y aun no tiene ficha.
@@ -454,6 +504,7 @@ func changedFields(a, b EmployeeRead) []string {
 	}{
 		{"employee_code", a.EmployeeCode, b.EmployeeCode},
 		{"position", a.Position, b.Position},
+		{"area", a.Area, b.Area},
 		{"hire_date", a.HireDate, b.HireDate},
 		{"termination_date", str(a.TerminationDate), str(b.TerminationDate)},
 		{"document_type", str(a.DocumentType), str(b.DocumentType)},

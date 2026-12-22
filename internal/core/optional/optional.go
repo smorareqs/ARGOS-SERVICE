@@ -60,3 +60,41 @@ func Apply[T any](current *T, o Value[T]) *T {
 		return &v
 	}
 }
+
+// Item es un elemento anulable de una lista, como los dias de un ciclo de
+// turnos: `[id, null, id]`. null se lee como Value nil.
+type Item[T any] struct {
+	Value *T
+}
+
+// ItemOf crea un elemento con valor (nil = null).
+func ItemOf[T any](v *T) Item[T] {
+	return Item[T]{Value: v}
+}
+
+// MarshalJSON escribe el valor o null.
+func (i Item[T]) MarshalJSON() ([]byte, error) {
+	return json.Marshal(i.Value)
+}
+
+// UnmarshalJSON lee el valor o null.
+func (i *Item[T]) UnmarshalJSON(b []byte) error {
+	if bytes.Equal(b, []byte("null")) {
+		i.Value = nil
+		return nil
+	}
+	var v T
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	i.Value = &v
+	return nil
+}
+
+// Schema es el del tipo T, aceptando null.
+func (i Item[T]) Schema(r huma.Registry) *huma.Schema {
+	var zero T
+	s := r.Schema(reflect.TypeOf(zero), true, "")
+	s.Nullable = true
+	return s
+}

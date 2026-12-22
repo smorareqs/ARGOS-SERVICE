@@ -89,7 +89,7 @@ func setup(t *testing.T) *env {
 	return &env{t: t, srv: srv, svc: svc}
 }
 
-// tenant crea una empresa (con sus siete roles) y devuelve su id.
+// tenant crea una empresa (con sus roles de sistema) y devuelve su id.
 func (e *env) tenant(slug, name string) uuid.UUID {
 	e.t.Helper()
 	t, err := e.svc.Tenants.CreateTenant(context.Background(), tenants.TenantCreate{
@@ -395,8 +395,8 @@ func TestPlatformTenants(t *testing.T) {
 	id := created.body["id"].(string)
 	var roles int
 	if err := testDB.Pool().QueryRow(context.Background(),
-		`SELECT count(*) FROM shared.roles WHERE tenant_id = $1 AND is_system`, id).Scan(&roles); err != nil || roles != 7 {
-		t.Errorf("el alta debe sembrar 7 roles: %d %v", roles, err)
+		`SELECT count(*) FROM shared.roles WHERE tenant_id = $1 AND is_system`, id).Scan(&roles); err != nil || roles != 9 {
+		t.Errorf("el alta debe sembrar 9 roles: %d %v", roles, err)
 	}
 
 	expect(t, e.do(http.MethodGet, "/api/v1/platform/tenants/"+id, admin, nil), http.StatusOK)

@@ -123,8 +123,9 @@ func registerEmployees(v1 huma.API, svc *employees.Service, guard *api.Guard) {
 	mw := guard.RequirePermission(authz.UsersManage)
 	huma.Register(grp, huma.Operation{
 		OperationID: "list-employees", Method: http.MethodGet, Path: "", Summary: "Fichas laborales",
-		Description: "Con users.manage o con permisos de RRHH (nomina, disciplina, asistencia), que eligen colaboradores.",
-		Middlewares: guard.RequireAnyPermission(authz.UsersManage, authz.HRPayrollManage, authz.HRDisciplinaryManage, authz.HRAttendanceManage),
+		Description: "Con users.manage o con permisos de RRHH (nomina, disciplina, asistencia, turnos, solicitudes), que eligen colaboradores.",
+		Middlewares: guard.RequireAnyPermission(authz.UsersManage, authz.HRPayrollManage, authz.HRDisciplinaryManage, authz.HRAttendanceManage,
+			authz.HRSchedulesManage, authz.HRRequestsManage),
 	}, authed(func(ctx context.Context, _ auth.Principal, in *employeesInput) (*employeesOutput, error) {
 		list, err := svc.List(ctx, optionalID(in.UserID))
 		return &employeesOutput{Body: pageOf(list)}, err
@@ -155,6 +156,27 @@ func registerEmployees(v1 huma.API, svc *employees.Service, guard *api.Guard) {
 		Description: "Reemplaza todos los bloques.", Middlewares: mw, Errors: []int{http.StatusNotFound, http.StatusUnprocessableEntity},
 	}, authed(func(ctx context.Context, p auth.Principal, in *scheduleInput) (*employeeOutput, error) {
 		out, err := svc.SetSchedule(ctx, p.Actor(), in.EmployeeID, in.Body.Blocks)
+		return &employeeOutput{Body: out}, err
+	}))
+	// Rotacion de turnos (fase07.md §4.3): manda sobre el horario semanal.
+	rotation := guard.RequirePermission(authz.HRSchedulesManage)
+	huma.Register(grp, huma.Operation{
+		OperationID: "set-employee-rotation", Method: http.MethodPut, Path: "/{employee_id}/rotation", Summary: "Rotacion de turnos",
+		Description: "slots es el ciclo completo (1 a 56 dias), un turno por dia o null para descanso, desde starts_on. Reemplaza la anterior.",
+		Middlewares: rotation, Errors: []int{http.StatusNotFound, http.StatusUnprocessableEntity},
+	}, authed(func(ctx context.Context, p auth.Principal, in *struct {
+		EmployeeID uuid.UUID `path:"employee_id" format:"uuid"`
+		Body       employees.RotationSet
+	},
+	) (*employeeOutput, error) {
+		out, err := svc.SetRotation(ctx, p.Actor(), in.EmployeeID, in.Body)
+		return &employeeOutput{Body: out}, err
+	}))
+	huma.Register(grp, huma.Operation{
+		OperationID: "delete-employee-rotation", Method: http.MethodDelete, Path: "/{employee_id}/rotation", Summary: "Quitar la rotacion",
+		Description: "Vuelve a valer el horario semanal.", Middlewares: rotation, Errors: []int{http.StatusNotFound},
+	}, authed(func(ctx context.Context, p auth.Principal, in *employeePath) (*employeeOutput, error) {
+		out, err := svc.DeleteRotation(ctx, p.Actor(), in.EmployeeID)
 		return &employeeOutput{Body: out}, err
 	}))
 }

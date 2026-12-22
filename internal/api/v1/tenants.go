@@ -65,7 +65,7 @@ func registerTenants(v1 huma.API, svc *tenants.Service, guard *api.Guard) {
 		Path:          "/tenants",
 		DefaultStatus: http.StatusCreated,
 		Summary:       "Crear empresa",
-		Description: "Crea el schema con sus migraciones y los siete roles. Con `admin_email`, esa persona queda " +
+		Description: "Crea el schema con sus migraciones y los roles de sistema. Con `admin_email`, esa persona queda " +
 			"con el rol de administracion (si ya tiene cuenta) o recibe una invitacion por correo.",
 		Errors: []int{http.StatusConflict, http.StatusUnprocessableEntity},
 	}, authed(func(ctx context.Context, p auth.Principal, in *createTenantInput) (*tenantOutput, error) {

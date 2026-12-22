@@ -2,19 +2,23 @@ package authz
 
 import "slices"
 
-// RoleKey identifica un rol dentro de un tenant. Los siete de sistema tienen
-// clave fija; los personalizados usan la que defina el tenant.
+// RoleKey identifica un rol dentro de un tenant. Los de sistema tienen clave
+// fija; los personalizados usan la que defina el tenant.
 type RoleKey string
 
 // Roles de sistema (PRD seccion 3.2).
 const (
-	RoleAdmin       RoleKey = "admin"
-	RoleSupervisor  RoleKey = "supervisor"
-	RoleCleaner     RoleKey = "cleaner"
-	RoleMaintenance RoleKey = "maintenance"
-	RoleSecurity    RoleKey = "security"
-	RoleOwner       RoleKey = "owner"
-	RoleGuest       RoleKey = "guest"
+	RoleAdmin      RoleKey = "admin"
+	RoleSupervisor RoleKey = "supervisor"
+	// Ama de llaves y Jefe de mantenimiento (fase07.md §4.1): cada uno dirige
+	// su area por separado.
+	RoleHousekeeper     RoleKey = "housekeeper"
+	RoleMaintenanceLead RoleKey = "maintenance_lead"
+	RoleCleaner         RoleKey = "cleaner"
+	RoleMaintenance     RoleKey = "maintenance"
+	RoleSecurity        RoleKey = "security"
+	RoleOwner           RoleKey = "owner"
+	RoleGuest           RoleKey = "guest"
 )
 
 // SystemRole es un rol sembrado en cada tenant.
@@ -42,23 +46,48 @@ var SystemRoles = []SystemRole{
 		DepositsManage,
 		SharedAreasManage,
 		HRAttendanceManage, HRPayrollManage, HRPayrollExport, HRDisciplinaryManage,
+		HRSchedulesManage, HRRequestsManage,
 		MetricsAll,
 	)},
+	{Key: RoleHousekeeper, Name: "Ama de llaves", Permissions: []Permission{
+		PropertiesRead, PropertiesAccessInfo,
+		UsersRead,
+		TasksRead, TasksManage, TasksAssign, TasksExecute, TasksValidate, TasksHousekeeping,
+		InventoryRead, InventoryManage, InventoryCheckout, InventoryReconcile,
+		MaintenanceRead, MaintenanceReport,
+		ReservationsRead, ReservationsDeparture,
+		HRAttendanceOwn, HRDisciplinaryOwn, HRRequestsOwn, HRRequestsTeam, HRSchedulesTeam,
+		MetricsOwn, MetricsTeam,
+		AlertsRead,
+		ChatInternal,
+	}},
+	{Key: RoleMaintenanceLead, Name: "Jefe de mantenimiento", Permissions: []Permission{
+		PropertiesRead, PropertiesAccessInfo,
+		UsersRead,
+		TasksRead, TasksManage, TasksAssign, TasksExecute, TasksValidate, TasksMaintenance,
+		InventoryRead, InventoryCheckout,
+		MaintenanceRead, MaintenanceReport, MaintenanceManage, MaintenanceAssign, MaintenanceExecute,
+		ReservationsRead,
+		HRAttendanceOwn, HRDisciplinaryOwn, HRRequestsOwn, HRRequestsTeam, HRSchedulesTeam,
+		MetricsOwn, MetricsTeam,
+		AlertsRead, AlertsManage,
+		ChatInternal,
+	}},
 	{Key: RoleCleaner, Name: "Colaborador de limpieza", Scoped: true, Permissions: []Permission{
 		PropertiesRead, PropertiesAccessInfo,
-		TasksRead, TasksExecute,
+		TasksRead, TasksExecute, TasksHousekeeping,
 		InventoryRead, InventoryCheckout,
 		MaintenanceRead, MaintenanceReport,
-		HRAttendanceOwn, HRDisciplinaryOwn,
+		HRAttendanceOwn, HRDisciplinaryOwn, HRRequestsOwn,
 		MetricsOwn,
 		ChatInternal,
 	}},
 	{Key: RoleMaintenance, Name: "Mantenimiento", Scoped: true, Permissions: []Permission{
 		PropertiesRead, PropertiesAccessInfo,
-		TasksRead, TasksExecute,
+		TasksRead, TasksExecute, TasksMaintenance,
 		InventoryRead, InventoryCheckout,
 		MaintenanceRead, MaintenanceReport, MaintenanceExecute,
-		HRAttendanceOwn, HRDisciplinaryOwn,
+		HRAttendanceOwn, HRDisciplinaryOwn, HRRequestsOwn,
 		MetricsOwn,
 		AlertsRead,
 		ChatInternal,
@@ -66,19 +95,19 @@ var SystemRoles = []SystemRole{
 	{Key: RoleSecurity, Name: "Seguridad", Permissions: []Permission{
 		PropertiesRead, PropertiesAccessInfo,
 		MaintenanceReport,
-		ReservationsRead,
+		ReservationsRead, ReservationsDeparture,
 		GuestsRead,
 		ParkingRead,
 		SharedAreasRead,
 		SecurityDashboard,
-		HRAttendanceOwn, HRDisciplinaryOwn,
+		HRAttendanceOwn, HRDisciplinaryOwn, HRRequestsOwn,
 		MetricsOwn,
 		AlertsRead,
 		ChatInternal,
 	}},
 	{Key: RoleOwner, Name: "Propietario", Scoped: true, Permissions: []Permission{
 		PropertiesRead,
-		TasksRead,
+		TasksRead, TasksHousekeeping, TasksMaintenance,
 		MaintenanceRead, MaintenanceReport,
 		ReservationsRead,
 		DepositsRead,

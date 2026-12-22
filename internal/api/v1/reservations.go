@@ -58,7 +58,7 @@ func registerReservations(v1 huma.API, svc *reservations.Service, guard *api.Gua
 	registerFeeds(grp, svc, need)
 	registerReservationReads(grp, svc, need)
 	registerReservationWrites(grp, svc, need)
-	registerReservationFlow(grp, svc, need)
+	registerReservationFlow(grp, svc, need, either)
 	registerGuests(grp, svc, need, either)
 	registerDeposits(grp, svc, need)
 	registerInspections(grp, svc, need)
@@ -287,7 +287,7 @@ func registerReservationWrites(grp huma.API, svc *reservations.Service, need gua
 	}))
 }
 
-func registerReservationFlow(grp huma.API, svc *reservations.Service, need guardFn) {
+func registerReservationFlow(grp huma.API, svc *reservations.Service, need, either guardFn) {
 	errs := []int{http.StatusNotFound, http.StatusUnprocessableEntity}
 	huma.Register(grp, huma.Operation{
 		OperationID: "confirm-reservation", Method: http.MethodPost, Path: "/reservations/{reservation_id}/confirm", Summary: "Confirmar",
@@ -322,17 +322,21 @@ func registerReservationFlow(grp huma.API, svc *reservations.Service, need guard
 	}
 	for _, op := range []struct {
 		id, path, summary, doc string
-		perm                   authz.Permission
+		perms                  []authz.Permission
 		fn                     func(context.Context, authz.Actor, uuid.UUID) (reservations.ReservationDetail, error)
 	}{
-		{"check-in-reservation", "check-in", "Check-in", "En canales con check-in formal exige huespedes registrados y el deposito recibido. Publica reservation.checked_in.", authz.ReservationsCheckin, svc.CheckIn},
-		{"check-out-reservation", "check-out", "Check-out", "Publica reservation.checked_out. Las fotos del documento se borran a los 90 dias.", authz.ReservationsCheckin, svc.CheckOut},
-		{"resend-reservation-email", "resend", "Reenviar el correo", "Confirmacion al huesped principal (422 si no tiene correo).", authz.ReservationsManage, svc.Resend},
+		{"check-in-reservation", "check-in", "Check-in", "En canales con check-in formal exige huespedes registrados y el deposito recibido. Publica reservation.checked_in.",
+			[]authz.Permission{authz.ReservationsCheckin}, svc.CheckIn},
+		{"check-out-reservation", "check-out", "Check-out", "Tambien \"Ya salio\" (reservations.departure) antes de la hora oficial: la limpieza entra a la cola en orden de salida (fase07.md §4.5). " +
+			"Publica reservation.checked_out. Las fotos del documento se borran a los 90 dias.",
+			[]authz.Permission{authz.ReservationsCheckin, authz.ReservationsDeparture}, svc.CheckOut},
+		{"resend-reservation-email", "resend", "Reenviar el correo", "Confirmacion al huesped principal (422 si no tiene correo).",
+			[]authz.Permission{authz.ReservationsManage}, svc.Resend},
 	} {
 		fn := op.fn
 		huma.Register(grp, huma.Operation{
 			OperationID: op.id, Method: http.MethodPost, Path: "/reservations/{reservation_id}/" + op.path, Summary: op.summary,
-			Description: op.doc, Middlewares: need(op.perm), Errors: errs,
+			Description: op.doc, Middlewares: either(op.perms...), Errors: errs,
 		}, authed(func(ctx context.Context, p auth.Principal, in *reservationPath) (*reservationDetailOutput, error) {
 			out, err := fn(ctx, p.Actor(), in.ReservationID)
 			return &reservationDetailOutput{Body: out}, err

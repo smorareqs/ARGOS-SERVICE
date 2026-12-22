@@ -16,8 +16,8 @@ func TestCatalogHasNoDuplicates(t *testing.T) {
 }
 
 func TestSystemRolesUseCatalogPermissions(t *testing.T) {
-	if len(SystemRoles) != 7 {
-		t.Fatalf("se esperaban 7 roles de sistema, hay %d", len(SystemRoles))
+	if len(SystemRoles) != 9 {
+		t.Fatalf("se esperaban 9 roles de sistema, hay %d", len(SystemRoles))
 	}
 	for _, r := range SystemRoles {
 		if len(r.Permissions) == 0 {
@@ -58,6 +58,28 @@ func TestMatrixSpotChecks(t *testing.T) {
 		{RoleOwner, MetricsAll, true},
 		{RoleOwner, HRAttendanceOwn, false},
 		{RoleGuest, ChatGuest, true},
+		// Fase 7: cada jefe de area solo dirige lo suyo.
+		{RoleHousekeeper, TasksHousekeeping, true},
+		{RoleHousekeeper, TasksMaintenance, false},
+		{RoleHousekeeper, TasksAssign, true},
+		{RoleHousekeeper, MaintenanceManage, false},
+		{RoleHousekeeper, MaintenanceReport, true},
+		{RoleHousekeeper, ReservationsDeparture, true},
+		{RoleHousekeeper, HRRequestsTeam, true},
+		{RoleHousekeeper, HRRequestsManage, false},
+		{RoleMaintenanceLead, TasksMaintenance, true},
+		{RoleMaintenanceLead, TasksHousekeeping, false},
+		{RoleMaintenanceLead, MaintenanceAssign, true},
+		{RoleMaintenanceLead, InventoryManage, false},
+		{RoleCleaner, TasksHousekeeping, true},
+		{RoleCleaner, TasksMaintenance, false},
+		{RoleMaintenance, TasksMaintenance, true},
+		{RoleCleaner, HRRequestsOwn, true},
+		{RoleSupervisor, HRRequestsTeam, true},
+		{RoleSupervisor, HRSchedulesManage, false},
+		{RoleAdmin, HRRequestsManage, true},
+		{RoleSecurity, ReservationsDeparture, true},
+		{RoleGuest, HRRequestsOwn, false},
 		{RoleGuest, ChatInternal, false},
 	}
 	for _, c := range cases {

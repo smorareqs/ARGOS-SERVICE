@@ -41,7 +41,9 @@ type EmployeeRead struct {
 	EmergencyPhone    *string         `db:"emergency_phone" json:"emergency_phone" nullable:"true"`
 	EmergencyRelation *string         `db:"emergency_relation" json:"emergency_relation" nullable:"true" doc:"Parentesco o relacion."`
 	Notes             *string         `db:"notes" json:"notes" nullable:"true"`
+	Area              string          `db:"area" json:"area" enum:"housekeeping,maintenance,front_desk,security,admin,other" doc:"Decide quien aprueba sus solicitudes (fase07.md §2)."`
 	Schedule          []ScheduleBlock `db:"schedule" json:"schedule"`
+	Rotation          *Rotation       `db:"rotation" json:"rotation" doc:"null = sin rotacion. Si tiene, manda sobre el horario semanal."`
 	CreatedAt         time.Time       `db:"created_at" json:"created_at"`
 	UpdatedAt         time.Time       `db:"updated_at" json:"updated_at"`
 }
@@ -65,6 +67,7 @@ type EmployeeCreate struct {
 	EmergencyPhone    *string         `json:"emergency_phone,omitempty" maxLength:"32" nullable:"true"`
 	EmergencyRelation *string         `json:"emergency_relation,omitempty" maxLength:"64" nullable:"true"`
 	Notes             *string         `json:"notes,omitempty" maxLength:"2000" nullable:"true"`
+	Area              *string         `json:"area,omitempty" enum:"housekeeping,maintenance,front_desk,security,admin,other" nullable:"true" doc:"Sin valor, la del rol de la persona."`
 	Schedule          []ScheduleBlock `json:"schedule,omitempty" maxItems:"42"`
 }
 
@@ -87,6 +90,7 @@ type EmployeeUpdate struct {
 	EmergencyPhone    optional.Value[string] `json:"emergency_phone,omitzero" maxLength:"32"`
 	EmergencyRelation optional.Value[string] `json:"emergency_relation,omitzero" maxLength:"64"`
 	Notes             optional.Value[string] `json:"notes,omitzero" maxLength:"2000"`
+	Area              *string                `json:"area,omitempty" enum:"housekeeping,maintenance,front_desk,security,admin,other"`
 }
 
 // ScheduleSet es el cuerpo de PUT /employees/{id}/schedule.

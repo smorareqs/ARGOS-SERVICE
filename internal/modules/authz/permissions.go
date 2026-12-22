@@ -1,5 +1,5 @@
 // Package authz gestiona la autorizacion: el catalogo fijo de permisos, los
-// roles por tenant (con los siete de sistema sembrados desde la matriz del
+// roles por tenant (con los de sistema sembrados desde la matriz del
 // PRD) y las membresias usuario-tenant.
 package authz
 
@@ -27,6 +27,10 @@ const (
 	TasksAssign   Permission = "tasks.assign"
 	TasksExecute  Permission = "tasks.execute"
 	TasksValidate Permission = "tasks.validate"
+	// Areas de tarea (fase07.md §4.1): una tarea solo se ve o se gestiona con
+	// el permiso de su area ademas del de la accion.
+	TasksHousekeeping Permission = "tasks.housekeeping"
+	TasksMaintenance  Permission = "tasks.maintenance"
 
 	InventoryRead      Permission = "inventory.read"
 	InventoryManage    Permission = "inventory.manage"
@@ -42,6 +46,8 @@ const (
 	ReservationsRead    Permission = "reservations.read"
 	ReservationsManage  Permission = "reservations.manage"
 	ReservationsCheckin Permission = "reservations.checkin"
+	// Marcar que el huesped ya salio (ama de llaves, seguridad; fase07.md §4.5).
+	ReservationsDeparture Permission = "reservations.departure"
 
 	GuestsRead      Permission = "guests.read"
 	GuestsManage    Permission = "guests.manage"
@@ -65,15 +71,23 @@ const (
 	HRPayrollExport      Permission = "hr.payroll.export"
 	HRDisciplinaryManage Permission = "hr.disciplinary.manage"
 	HRDisciplinaryOwn    Permission = "hr.disciplinary.own"
-	MetricsOwn           Permission = "metrics.own"
-	MetricsTeam          Permission = "metrics.team"
-	MetricsAll           Permission = "metrics.all"
-	AlertsRead           Permission = "alerts.read"
-	AlertsManage         Permission = "alerts.manage"
-	ChatInternal         Permission = "chat.internal"
-	ChatGuest            Permission = "chat.guest"
-	AuditRead            Permission = "audit.read"
-	ReportsExport        Permission = "reports.export"
+	// Turnos, rotaciones y solicitudes (fase07.md §4.3 y §4.4).
+	HRSchedulesManage Permission = "hr.schedules.manage"
+	// HRSchedulesTeam arma el cuadro de turnos dia por dia de su area (la ama
+	// de llaves y el jefe de mantenimiento; administracion, de todas).
+	HRSchedulesTeam  Permission = "hr.schedules.team"
+	HRRequestsOwn    Permission = "hr.requests.own"
+	HRRequestsTeam   Permission = "hr.requests.team"
+	HRRequestsManage Permission = "hr.requests.manage"
+	MetricsOwn       Permission = "metrics.own"
+	MetricsTeam      Permission = "metrics.team"
+	MetricsAll       Permission = "metrics.all"
+	AlertsRead       Permission = "alerts.read"
+	AlertsManage     Permission = "alerts.manage"
+	ChatInternal     Permission = "chat.internal"
+	ChatGuest        Permission = "chat.guest"
+	AuditRead        Permission = "audit.read"
+	ReportsExport    Permission = "reports.export"
 )
 
 // All es el catalogo completo, en el orden del PRD.
@@ -82,9 +96,10 @@ var All = []Permission{
 	UsersRead, UsersManage, RolesManage,
 	PropertiesRead, PropertiesManage, PropertiesAccessInfo,
 	TasksRead, TasksManage, TasksAssign, TasksExecute, TasksValidate,
+	TasksHousekeeping, TasksMaintenance,
 	InventoryRead, InventoryManage, InventoryCheckout, InventoryReconcile,
 	MaintenanceRead, MaintenanceReport, MaintenanceManage, MaintenanceAssign, MaintenanceExecute,
-	ReservationsRead, ReservationsManage, ReservationsCheckin,
+	ReservationsRead, ReservationsManage, ReservationsCheckin, ReservationsDeparture,
 	GuestsRead, GuestsManage, GuestsDocuments,
 	DepositsRead, DepositsManage,
 	ParkingRead, ParkingManage,
@@ -92,6 +107,7 @@ var All = []Permission{
 	SecurityDashboard,
 	HRAttendanceOwn, HRAttendanceManage, HRPayrollManage, HRPayrollExport,
 	HRDisciplinaryManage, HRDisciplinaryOwn,
+	HRSchedulesManage, HRSchedulesTeam, HRRequestsOwn, HRRequestsTeam, HRRequestsManage,
 	MetricsOwn, MetricsTeam, MetricsAll,
 	AlertsRead, AlertsManage,
 	ChatInternal, ChatGuest,
