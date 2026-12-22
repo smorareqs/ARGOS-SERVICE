@@ -31,6 +31,11 @@ argos migrate shared down                # revierte la última (solo en emergenc
 * `shared` va primero; la API no arranca si `shared` tiene pendientes.
 * Una empresa nueva recibe todas las migraciones de tenant al crearse.
 * Nunca se edita una migración publicada: se agrega otra (numeración en `reparto.md` §5).
+* Las migraciones de Persona B (`0003_tasks_inventory`, `0005`, `0007`, `0009`, `0010`) llevan los
+  números que les reservó `reparto.md`, que quedan *antes* de las de Persona A ya aplicadas. Una base
+  que ya tenía `0004`–`0008` las rechaza ("ya hay una posterior"): en local se recrea
+  (`docker compose down -v` y `argos migrate up` + `argos seed demo-tenant`). No había ningún
+  ambiente con datos reales cuando se agregaron.
 
 ## 3. Crear una empresa
 
@@ -75,6 +80,7 @@ Es una clave de navegador: viaja al cliente, por eso la restricción por dominio
 | `ARGOS_FIELD_ENCRYPTION_KEY` | Los datos cifrados (2FA, acceso a propiedades) dejan de leerse | **No rotar sin migrar**: descifrar con la anterior y cifrar con la nueva en una tarea controlada |
 | `ARGOS_BILLING_WEBHOOK_SECRET` | Los webhooks firmados con el anterior responden 401 | Cambiarlo a la vez en la pasarela y en la variable |
 | Claves de AWS | — | En AWS se usan roles IAM; no hay claves que rotar |
+| `ARGOS_FCM_CREDENTIALS` | Hasta reiniciar el worker, el push sigue con la anterior | Generar otra clave en Firebase, cambiar la variable, reiniciar API y worker y borrar la vieja |
 | `ARGOS_GOOGLE_MAPS_KEY` | Hasta reiniciar, la web sigue con la anterior | Crear otra en Google Cloud con las mismas restricciones, cambiar la variable, reiniciar la API y borrar la vieja |
 | Claves API de empresas | La empresa revoca la vieja y crea otra en Configuración › Integraciones | La clave nueva se muestra una sola vez |
 
@@ -107,7 +113,95 @@ Los registros son JSON. Cada petición deja una línea `HTTP` con `method`, `pat
 empresa e intentos. Los errores no controlados se registran con su detalle; al cliente solo llega
 "Error interno del servidor."
 
-## 9. Pendiente de Persona B
+## 9. Trabajos de Persona B
 
-Retención completa (evidencias, notificaciones leídas, trabajos terminados), cerraduras
-(`lock_provision`, `lock_revoke`) y métricas del worker: se documentan aquí cuando estén.
+| Trabajo | Cada | Qué hace |
+| --- | --- | --- |
+| `mark_late_tasks` | 5 min, por empresa | Marca `is_late` en la hora local de la empresa (no se inició a la hora de inicio o no se terminó a la de fin), deja el evento `late` y publica `task.late`. |
+| `task_reminders` | 5 min, por empresa | Avisa a quien tiene una tarea pendiente que empieza en los próximos 30 min (hora local), una vez por tarea. |
+| `send_push` | Al crear un aviso | Manda el push a los teléfonos del usuario (FCM). Los tokens que FCM rechaza se borran. |
+| `security_alarms` | 1 min, por empresa con `reservations` | Hace sonar las alarmas de salida que llegaron a su hora (aviso crítico `checkout_alarm` a quien tiene `security.dashboard`) y, si nadie las atiende en 60 min, levanta la alerta `checkout_alarm_unattended` (una vez). |
+| `send_guest_push` | Al confirmar un bloque de área común | Push al teléfono del huésped (token de `POST /guest/device`). Si FCM rechaza el token no se reintenta. |
+| `attendance_autoclose` | 15 min, por empresa | Cierra a las 16 h los marcajes sin salida (`autoclosed = true`), deja la bitácora y avisa a quien tiene `hr.attendance.manage` (`attendance_autoclosed`) y al colaborador. |
+| `performance_snapshot` | 24 h, por empresa | Guarda en `performance_snapshots` las cifras de ayer por colaborador (limpiezas, minutos, checklist, retrasos, devueltas, reportes y diferencias abiertas). Es idempotente. |
+| `incentive_evaluation` | 24 h, por empresa | Revisa cada meta activa en la última semana o el último mes cerrado y crea los incentivos `pending` de quien la cumplió (uno por meta, persona y período). Si hubo nuevos, avisa a quien tiene `hr.payroll.manage`. |
+| `send_user_push` | Al mandar un mensaje de chat | Push a los teléfonos de un participante sin aviso en la bandeja (respeta la preferencia `chat_message` y las conversaciones silenciadas). |
+| `chat_archive` | 1 h, por empresa | Archiva las conversaciones de huéspedes 24 h después del check-out, o al cancelar o no llegar. |
+| `lock_provision` | Al confirmar o mover una reserva con cerradura | Crea el código de 6 dígitos (desde la entrada hasta 2 h después de la salida) y lo programa en cada cerradura activa de la propiedad. Si cambian las fechas revoca el anterior. Reintenta 5 veces; a la primera falla avisa `lock_failed` a quien tiene `reservations.manage`. |
+| `lock_revoke` | Al cancelar o hacer check-out | Quita de la cerradura los códigos vivos de la reserva. |
+| `retention_cleanup` | 1 h | Marca evidencias de más de 24 meses, borra avisos leídos de más de 180 días y trabajos terminados de más de 30 días (fallidos: 90) y luego borra de S3 los archivos vencidos (también las fotos de documento a los 90 días de la salida). |
+| `worker_stats` | 5 min | Deja en el log `Worker: cola al dia` con pendientes, corriendo, terminados y fallidos de la última hora por tipo; si hay fallos, algo atorado más de 15 min o un pendiente de más de 10 min el mensaje es `Worker: revisar la cola` en nivel WARN (para una alerta de CloudWatch). |
+
+### Avisos y tiempo real
+
+- Los avisos se guardan en la bandeja (`GET /api/v1/notifications`) y, según las preferencias de
+  cada persona, se mandan por push y por correo (plantilla `notification`). Los críticos
+  (`task_assigned`, `checkout_alarm`) no se pueden apagar.
+- **Push:** `ARGOS_FCM_CREDENTIALS` es la ruta al JSON de la cuenta de servicio de Firebase (o el
+  JSON mismo). Sin ella, el push solo se registra en el log. Se saca en Firebase › Configuración
+  del proyecto › Cuentas de servicio › Generar nueva clave privada; rotarla es generar otra,
+  cambiar la variable, reiniciar el worker y borrar la vieja.
+- **Tiempo real:** `GET /api/v1/ws?token=<access_token>` (WebSocket). Cada mensaje es
+  `{"type": "...", "data": {...}}`: `hello` al conectar, `notification` (el aviso nuevo) y
+  `notification.read`. Viaja por `NOTIFY argos_realtime` de PostgreSQL, así que funciona con
+  varias réplicas de la API. El balanceador debe permitir WebSocket (en ALB está activo por
+  defecto) con un tiempo de inactividad mayor a 30 s (el servidor hace ping cada 25 s).
+
+### Huéspedes, parqueos, áreas y seguridad (fase 4)
+
+- **Acceso del huésped:** al confirmar (o reenviar) una reserva se crean el enlace
+  `argos://guest?token=…` y un código `XXXX-XXXX` que van en el correo; el reenvío revoca los
+  anteriores. Solo se guarda el hash. `POST /api/v1/guest/auth` (token, o código y correo; 10
+  intentos por minuto por IP) devuelve un JWT `type=guest` que vale hasta 24 h después de la
+  salida, sin refresh. Cancelar la reserva lo invalida al momento.
+- **Alarmas de salida:** dos por reserva confirmada (la previa, `checkout_alarm_minutes` de la
+  empresa, 30 por defecto, y la de la hora exacta), en la zona de la empresa. Se reprograman si
+  cambia la salida y se cancelan al cancelar o hacer check-out. Atender una marca las dos.
+- **Parqueos:** la BD rechaza dos asignaciones del mismo espacio que se cruzan
+  (`ex_parking_assignments_overlap`). Cancelar la reserva libera su espacio; cambiar sus fechas
+  lo mueve si sigue libre o lo libera.
+- **Áreas comunes:** la capacidad son personas a la vez; reservar bloquea el área
+  (`SELECT … FOR UPDATE`) y suma las personas que se cruzan.
+- **Datos de prueba:** `seed demo-tenant` deja espacios, áreas, placas, bloques y un huésped en
+  casa por empresa con código fijo (`HUESPED-GAR` en Garrent y `HUESPED-CST` en Costa Limpia; el
+  correo se imprime al sembrar).
+
+### Asistencia, métricas e incentivos (fase 5)
+
+- **Marcaje:** `POST /attendance/clock-in` y `/clock-out` piden GPS (lat y lng; 0,0 se rechaza) y
+  una foto opcional subida con módulo `attendance` y tipo `selfie` (solo la ve RRHH). Un
+  colaborador tiene a lo sumo una entrada abierta (`uq_attendance_records_open`).
+- **Correcciones:** `POST /attendance` (a mano; cierra la entrada abierta de ese día si la hay) y
+  `PATCH /attendance/{id}` exigen motivo, no aceptan horas futuras ni turnos de más de 24 h, no
+  se pueden cruzar con otro marcaje y quedan en la bitácora con el antes y el después.
+- **Nómina:** al existir `attendance_records`, el cálculo de Persona A toma días y horas de los
+  marcajes cerrados (`attendance_source = attendance`) y ya no del horario. Un día cuenta si
+  suma al menos `min_minutes_for_day`.
+- **Métricas:** salen de las limpiezas en `done` o `validated`, del día en que terminaron (hora
+  de la empresa). El propietario solo ve sus propiedades. El ranking compara solo dentro del
+  mismo rol.
+- **Datos de prueba:** `seed demo-tenant` deja marcajes de los dos últimos meses según el horario
+  (con retrasos y ausencias), tres metas, las fotos diarias de 30 días y los incentivos del
+  último período cerrado. Corre antes de la nómina de demostración.
+
+### Chat, cerraduras y retención (fase 6)
+
+- **Chat:** internas (1:1 que se reutiliza, o grupos con nombre) para quien tiene `chat.internal`;
+  la de cada reserva se crea al confirmarla si la empresa tiene `guest_chat` (o la primera vez que
+  el huésped abre el chat), con un saludo. Las de huéspedes las ve todo el que tiene `chat.guest`
+  sobre la propiedad. Cada mensaje sale por el socket como `chat.message` (Data el mensaje) y por
+  push. El huésped escribe solo texto; el personal puede mandar fotos (`files` módulo `chat`, tipo
+  `image`, 10 MB).
+- **Cerraduras:** `POST /locks/devices` (permiso `properties.manage`, bandera `smart_locks`) con
+  credenciales que se guardan cifradas con `ARGOS_FIELD_ENCRYPTION_KEY`. Los códigos se guardan
+  cifrados; la web solo ve los dos últimos dígitos y el huésped ve el código en `GET /guest/lock`
+  desde 24 h antes de su entrada. **Mientras no haya acceso a la API de Nexxt, toda cerradura usa el
+  proveedor simulado** (acepta todo salvo un `external_id` que empiece con `fail`, para probar
+  fallas). Integrar Nexxt es implementar `locks.Provider` y registrarlo con `SetProvider("nexxt", …)`.
+  `POST /locks/reservations/{id}/provision` reintenta a mano.
+- **Retención:** ver `retention_cleanup` arriba. Los plazos están en
+  `internal/modules/retention` (`EvidenceMonths`, `ReadNoticeDays`, `FinishedJobDays`,
+  `FailedJobDays`).
+- **Datos de prueba:** en Garrent, una 1:1 (Jorge y María), el grupo "Mantenimiento Garrent", la
+  conversación del huésped `HUESPED-GAR` con una pregunta y su respuesta, y una cerradura simulada
+  en su propiedad con el código ya programado.

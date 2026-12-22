@@ -38,6 +38,9 @@ type Rule struct {
 	// Private: no se descarga por GET /files/{id}/url sino por el endpoint del
 	// modulo, que deja registro en la bitacora (documentos de huespedes).
 	Private bool
+	// OwnerRead: quien subio el archivo tambien lo puede ver aunque no tenga
+	// los permisos de Read (p. ej. su propia selfie de marcaje).
+	OwnerRead bool
 }
 
 var imageTypes = []string{"image/png", "image/jpeg", "image/webp"}
@@ -77,6 +80,18 @@ var Rules = map[string]Rule{
 	"reservations/inspection_photo": {
 		Upload: authz.TasksValidate, Read: []authz.Permission{authz.ReservationsRead}, Types: imageTypes, MaxBytes: 8 << 20,
 	},
+	// Fotos de la ejecucion de tareas (fase 2, Persona B, app B4): antes,
+	// despues y evidencia de cada punto del checklist (entity_type
+	// task_checklist_item) o de la tarea (entity_type task).
+	"tasks/before": {
+		Upload: authz.TasksExecute, Read: []authz.Permission{authz.TasksRead}, Types: imageTypes, MaxBytes: 8 << 20,
+	},
+	"tasks/after": {
+		Upload: authz.TasksExecute, Read: []authz.Permission{authz.TasksRead}, Types: imageTypes, MaxBytes: 8 << 20,
+	},
+	"tasks/evidence": {
+		Upload: authz.TasksExecute, Read: []authz.Permission{authz.TasksRead}, Types: imageTypes, MaxBytes: 8 << 20,
+	},
 	// Adjuntos de acciones disciplinarias (fase 5, W-J4). El colaborador los ve
 	// por GET /disciplinary/me, que firma las URL de las suyas.
 	"disciplinary/attachment": {
@@ -100,6 +115,17 @@ var Rules = map[string]Rule{
 		Upload: authz.HRRequestsOwn, OrUpload: []authz.Permission{authz.HRRequestsManage},
 		Read:  []authz.Permission{authz.HRRequestsTeam, authz.HRRequestsManage},
 		Types: append([]string{"application/pdf"}, imageTypes...), MaxBytes: 10 << 20, Private: true,
+	},
+	// Foto opcional al marcar entrada o salida (fase 5, Persona B, app B15).
+	// La ve quien administra la asistencia y la propia persona (su historial).
+	"attendance/selfie": {
+		Upload: authz.HRAttendanceOwn, Read: []authz.Permission{authz.HRAttendanceManage}, Types: imageTypes, MaxBytes: 5 << 20,
+		OwnerRead: true,
+	},
+	// Fotos del chat (fase 6, Persona B). Quien ve la conversacion recibe la
+	// URL firmada en el mensaje.
+	"chat/image": {
+		Upload: authz.ChatInternal, Read: []authz.Permission{authz.ChatInternal, authz.ChatGuest}, Types: imageTypes, MaxBytes: 10 << 20,
 	},
 }
 
@@ -141,9 +167,11 @@ type File struct {
 	SizeBytes   int64      `db:"size_bytes"`
 	Status      string     `db:"status"`
 	CreatedAt   time.Time  `db:"created_at"`
+	UploadedBy  *uuid.UUID `db:"uploaded_by_user_id"`
 }
 
-const fileColumns = `id, s3_key, module, kind, entity_type, entity_id, content_type, size_bytes, status, created_at`
+const fileColumns = `id, s3_key, module, kind, entity_type, entity_id, content_type, size_bytes, status, created_at,
+	uploaded_by_user_id`
 
 // PresignRequest es el cuerpo de POST /files/presign-upload.
 type PresignRequest struct {
@@ -302,7 +330,8 @@ func (s *Service) DownloadURL(ctx context.Context, c Caller, id uuid.UUID) (URLR
 		return URLResponse{}, err
 	}
 	rule, ok := Rules[f.Module+"/"+f.Kind]
-	if !ok || rule.Private || f.Status != "ready" || !canRead(rule, c) {
+	owner := rule.OwnerRead && f.UploadedBy != nil && *f.UploadedBy == c.UserID
+	if !ok || rule.Private || f.Status != "ready" || !(canRead(rule, c) || owner) {
 		return URLResponse{}, ErrFileNotFound
 	}
 	url, err := s.storage.PresignDownload(ctx, c.TenantID, f.S3Key, storage.DownloadTTL)
