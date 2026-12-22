@@ -1,0 +1,18 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: ARGOS - certificado de la direccion de la API. Va en us-east-1 porque CloudFront solo lee certificados de esa region.
+
+Parameters:
+  ApiDomain: { Type: String }
+  HostedZoneId: { Type: AWS::Route53::HostedZone::Id }
+
+Resources:
+  Certificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: !Ref ApiDomain
+      ValidationMethod: DNS
+      DomainValidationOptions: [{ DomainName: !Ref ApiDomain, HostedZoneId: !Ref HostedZoneId }]
+      Tags: [{ Key: Name, Value: ARGOS }]
+
+Outputs:
+  CertificateArn: { Value: !Ref Certificate }

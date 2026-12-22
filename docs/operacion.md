@@ -12,7 +12,8 @@ mes): un solo servidor, sin balanceador ni base administrada.
 
 | Pieza | Qué es |
 | --- | --- |
-| CloudFront | Un dominio con HTTPS: `/api/*` va al servidor por la red privada (VPC origin) y lo demás a la web en S3 |
+| CloudFront | HTTPS: `/api/*` va al servidor por la red privada (VPC origin) y lo demás a la web en S3 |
+| `argos.themis.com.gt` | Dirección de la API (`/api/v1`), la que usa la app. Fuera de `/api/*` responde 404: ahí no hay web |
 | EC2 `ARGOS` (`t4g.micro`) | `argos-api`, `argos-worker` y PostgreSQL 16 como servicios de systemd. La base vive en su propio disco |
 | S3 `argos-archivos-*` | Archivos de las empresas, con versiones por 14 días |
 | S3 `argos-operacion-*` | Respaldos (`respaldos/`, 30 días) y binarios desplegados (`despliegue/`, 90 días) |
@@ -29,6 +30,9 @@ aws ssm start-session --region us-east-2 --target <ServerId>   # entrar al servi
 
 * La dirección y los identificadores salen de `aws cloudformation describe-stacks --region us-east-2
   --stack-name ARGOS --query "Stacks[0].Outputs"`.
+* **Direcciones:** la web no lleva el nombre de Themis: hoy usa la dirección de CloudFront y tendrá un dominio
+  propio de ARGOS. Llama a la API por su mismo dominio, no por `argos.themis.com.gt`. El certificado de la
+  API vive en el stack `ARGOS-certificado` (`us-east-1`) y se renueva solo mientras exista su registro DNS.
 * **PostgreSQL** solo acepta la IP autorizada, con TLS (`sslmode=require`) y con un usuario personal que
   lee y escribe en todos los schemas pero no cambia su estructura. Usuario y clave en
   `/argos/prod/db-persona-usuario` y `/argos/prod/db-persona-password`.

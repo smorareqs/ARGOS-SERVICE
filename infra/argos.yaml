@@ -14,6 +14,17 @@ Parameters:
     Type: String
     Default: themis.com.gt
     Description: Dominio verificado en SES desde el que salen los correos.
+  # Direccion propia de la API. La web no la usa: tendra su propio dominio.
+  ApiDomain:
+    Type: String
+    Default: argos.themis.com.gt
+  HostedZoneId:
+    Type: AWS::Route53::HostedZone::Id
+    Default: Z08583613POMEDBRQQL6O
+    Description: Zona de Route 53 donde vive ApiDomain.
+  ApiCertificateArn:
+    Type: String
+    Description: Certificado de ApiDomain en us-east-1 (stack ARGOS-certificado). Lo llena infra/desplegar.sh.
   # Fija a proposito: con "la ultima" un despliegue cualquiera reemplazaria el servidor.
   ImageId:
     Type: AWS::EC2::Image::Id
@@ -245,15 +256,17 @@ Resources:
         OriginProtocolPolicy: http-only
   # Rutas del router de Angular: lo que no es un archivo devuelve index.html. Va
   # aqui y no en CustomErrorResponses porque esas taparian los 404 de la API.
+  # En la direccion de la API la web no existe: fuera de /api/* responde 404.
   SpaFunction:
     Type: AWS::CloudFront::Function
     Properties:
       Name: ARGOS-spa
       AutoPublish: true
       FunctionConfig: { Comment: ARGOS - rutas de la web, Runtime: cloudfront-js-2.0 }
-      FunctionCode: |
+      FunctionCode: !Sub |
         function handler(event) {
           var r = event.request;
+          if (r.headers.host.value === '${ApiDomain}') return { statusCode: 404, statusDescription: 'Not Found' };
           if (!r.uri.split('/').pop().includes('.')) r.uri = '/index.html';
           return r;
         }
@@ -263,6 +276,8 @@ Resources:
       DistributionConfig:
         Comment: ARGOS
         Enabled: true
+        Aliases: [!Ref ApiDomain]
+        ViewerCertificate: { AcmCertificateArn: !Ref ApiCertificateArn, SslSupportMethod: sni-only, MinimumProtocolVersion: TLSv1.2_2021 }
         HttpVersion: http2and3
         DefaultRootObject: index.html
         Origins:
@@ -288,9 +303,18 @@ Resources:
             Compress: true
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # CachingDisabled
             OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3 # AllViewer
+  # Z2FDTNDATAQYW2 es la zona fija de CloudFront.
+  ApiDns:
+    Type: AWS::Route53::RecordSetGroup
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      RecordSets:
+        - { Name: !Ref ApiDomain, Type: A, AliasTarget: { DNSName: !GetAtt Distribution.DomainName, HostedZoneId: Z2FDTNDATAQYW2 } }
+        - { Name: !Ref ApiDomain, Type: AAAA, AliasTarget: { DNSName: !GetAtt Distribution.DomainName, HostedZoneId: Z2FDTNDATAQYW2 } }
 
 Outputs:
   Url: { Value: !Sub "https://${Distribution.DomainName}" }
+  ApiUrl: { Value: !Sub "https://${ApiDomain}/api/v1" }
   DistributionId: { Value: !Ref Distribution }
   ServerId: { Value: !Ref Server }
   DatabaseHost: { Value: !Ref ServerIp }

@@ -20,7 +20,10 @@ stack() {
 }
 
 if [[ $WHAT =~ ^(todo|infra)$ ]]; then
-  stack ${DB_IP:+DbAccessCidr=$DB_IP/32}
+  aws cloudformation deploy --region us-east-1 --stack-name ARGOS-certificado --template-file infra/certificado.yaml \
+    --tags Proyecto=ARGOS --no-fail-on-empty-changeset --parameter-overrides ApiDomain=argos.themis.com.gt HostedZoneId=Z08583613POMEDBRQQL6O
+  CERT=$(aws cloudformation describe-stacks --region us-east-1 --stack-name ARGOS-certificado --query 'Stacks[0].Outputs[0].OutputValue' --output text | tr -d '\r')
+  stack "ApiCertificateArn=$CERT" ${DB_IP:+DbAccessCidr=$DB_IP/32}
   # CloudFront crea su grupo de seguridad con el primer despliegue: solo desde el
   # se alcanza la API.
   SG=$(aws ec2 describe-security-groups --filters "Name=vpc-id,Values=$(output VpcId)" "Name=group-name,Values=CloudFront-VPCOrigins-Service-SG" \
@@ -73,4 +76,4 @@ if [[ $WHAT =~ ^(todo|web)$ ]]; then
   aws s3 cp dist/argos-web/browser/index.html "s3://$BUCKET/index.html" --only-show-errors --cache-control "no-cache"
   aws cloudfront create-invalidation --distribution-id "$(output DistributionId)" --paths '/*' --query Invalidation.Status --output text
 fi
-echo "ARGOS: $(output Url)"
+echo "ARGOS: web $(output Url) · API $(output ApiUrl)"
