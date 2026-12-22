@@ -55,11 +55,17 @@ func (o *opsEnv) asset(body map[string]any) string {
 	return res.body["id"].(string)
 }
 
-// upload sube un archivo al almacen en memoria y lo confirma.
+// upload sube un archivo de mantenimiento al almacen en memoria y lo confirma.
 func (o *opsEnv) upload(token, kind, contentType, filename string) string {
 	o.t.Helper()
+	return o.uploadTo("maintenance", token, kind, contentType, filename)
+}
+
+// uploadTo es upload para cualquier modulo.
+func (o *opsEnv) uploadTo(module, token, kind, contentType, filename string) string {
+	o.t.Helper()
 	res := o.do(http.MethodPost, "/api/v1/files/presign-upload", token, map[string]any{
-		"module": "maintenance", "kind": kind, "content_type": contentType, "size": 2048, "filename": filename,
+		"module": module, "kind": kind, "content_type": contentType, "size": 2048, "filename": filename,
 	})
 	expect(o.t, res, http.StatusOK)
 	id := res.body["file_id"].(string)

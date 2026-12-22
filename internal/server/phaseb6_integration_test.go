@@ -36,6 +36,29 @@ func jobsOfType(t *testing.T, typ string) int {
 	return n
 }
 
+// Un mensaje puede ser solo una foto; la foto es de quien la manda y se usa una vez.
+func TestChatPhotoOnly(t *testing.T) {
+	e := setup(t)
+	o := e.ops()
+	dm := o.do(http.MethodPost, "/api/v1/chat/conversations", o.cleaner, map[string]any{"user_ids": []string{o.ids["luis@garrent.gt"].String()}})
+	expect(t, dm, http.StatusCreated)
+	path := "/api/v1/chat/conversations/" + dm.body["id"].(string) + "/messages"
+
+	photo := o.uploadTo("chat", o.cleaner, "image", "image/jpeg", "foto.jpg")
+	expect(t, o.do(http.MethodPost, path, o.maint, map[string]any{"file_id": photo}), http.StatusUnprocessableEntity)
+	sent := o.do(http.MethodPost, path, o.cleaner, map[string]any{"file_id": photo})
+	expect(t, sent, http.StatusCreated)
+	if sent.body["body"] != nil || sent.body["file_url"] == nil {
+		t.Fatalf("mensaje de solo foto: %v", sent.body)
+	}
+	expect(t, o.do(http.MethodPost, path, o.cleaner, map[string]any{"file_id": photo}), http.StatusUnprocessableEntity)
+	expect(t, o.do(http.MethodPost, path, o.cleaner, map[string]any{"file_id": uuid.NewString()}), http.StatusUnprocessableEntity)
+	msgs := items(o.do(http.MethodGet, path, o.maint, nil))
+	if len(msgs) != 1 || msgs[0]["file_url"] == nil {
+		t.Fatalf("lo que ve Luis: %v", msgs)
+	}
+}
+
 func TestChatInternalAndGuest(t *testing.T) {
 	e := setup(t)
 	o := e.ops()

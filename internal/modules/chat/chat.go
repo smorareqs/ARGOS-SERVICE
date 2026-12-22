@@ -647,12 +647,9 @@ func (s *Service) Send(ctx context.Context, actor authz.Actor, id uuid.UUID, in 
 		if body != "" {
 			bodyPtr = &body
 		}
-		var msgID uuid.UUID
-		if err := q.QueryRow(ctx, `
-			INSERT INTO messages (conversation_id, sender_type, sender_user_id, body, created_at)
-			VALUES ($1, 'user', $2, $3, $4) RETURNING id`, id, actor.UserID, bodyPtr, s.now()).Scan(&msgID); err != nil {
-			return ChatMessage{}, err
-		}
+		// La foto se liga antes de insertar: un mensaje sin texto ni foto viola
+		// ck_messages_content.
+		msgID := uuid.New()
 		if in.FileID != nil {
 			tag, err := q.Exec(ctx, `
 				UPDATE files SET entity_type = 'message', entity_id = $1, updated_at = now()
@@ -664,9 +661,11 @@ func (s *Service) Send(ctx context.Context, actor authz.Actor, id uuid.UUID, in 
 			if tag.RowsAffected() != 1 {
 				return ChatMessage{}, ErrImage
 			}
-			if _, err := q.Exec(ctx, `UPDATE messages SET file_id = $2 WHERE id = $1`, msgID, *in.FileID); err != nil {
-				return ChatMessage{}, err
-			}
+		}
+		if _, err := q.Exec(ctx, `
+			INSERT INTO messages (id, conversation_id, sender_type, sender_user_id, body, file_id, created_at)
+			VALUES ($1, $2, 'user', $3, $4, $5, $6)`, msgID, id, actor.UserID, bodyPtr, in.FileID, s.now()); err != nil {
+			return ChatMessage{}, err
 		}
 		return s.deliver(ctx, q, actor.TenantID, c, msgID, userViewer(actor.UserID))
 	})
