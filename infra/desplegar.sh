@@ -1,6 +1,7 @@
 #!/bin/bash
 # Despliega ARGOS en AWS (stack ARGOS, us-east-2): infraestructura, backend y web.
 #   infra/desplegar.sh            todo
+#   infra/desplegar.sh infra      solo los recursos de AWS
 #   infra/desplegar.sh backend    solo API y worker
 #   infra/desplegar.sh web        solo la web
 # Requiere AWS CLI con sesion iniciada, Docker (backend) y Node 22 (web). El repo
@@ -18,7 +19,7 @@ stack() {
     --tags Proyecto=ARGOS --no-fail-on-empty-changeset ${1:+--parameter-overrides "$@"}
 }
 
-if [ "$WHAT" = todo ]; then
+if [[ $WHAT =~ ^(todo|infra)$ ]]; then
   stack ${DB_IP:+DbAccessCidr=$DB_IP/32}
   # CloudFront crea su grupo de seguridad con el primer despliegue: solo desde el
   # se alcanza la API.
@@ -27,7 +28,7 @@ if [ "$WHAT" = todo ]; then
   stack "OriginSecurityGroupId=$SG"
 fi
 
-if [ "$WHAT" != web ]; then
+if [[ $WHAT =~ ^(todo|backend)$ ]]; then
   # Secretos en Parameter Store: se generan una vez y no se vuelven a tocar.
   secret() {
     aws ssm get-parameter --name "/argos/prod/$1" >/dev/null 2>&1 ||
@@ -61,7 +62,7 @@ if [ "$WHAT" != web ]; then
   [ "$STATUS" = Success ]
 fi
 
-if [ "$WHAT" != backend ]; then
+if [[ $WHAT =~ ^(todo|web)$ ]]; then
   cd ../WEB
   npx ng build --configuration production
   BUCKET=$(output WebBucketName)
