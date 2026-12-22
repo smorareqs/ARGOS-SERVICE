@@ -77,6 +77,7 @@ en despliegue las variables vienen del entorno y tienen prioridad sobre el `.env
 | `ARGOS_ENVIRONMENT`                   | `local`     | local/testing/staging/production         |
 | `ARGOS_DEBUG`                         | `false`     | Logs en nivel DEBUG                      |
 | `ARGOS_HTTP_PORT`                     | `8000`      | Puerto de la API                         |
+| `ARGOS_TRUST_PROXY`                   | `false`     | Toma la IP del cliente de `X-Forwarded-For`; solo detrás de CloudFront |
 | `ARGOS_POSTGRES_HOST`                 | `localhost` | Host de PostgreSQL                       |
 | `ARGOS_POSTGRES_PORT`                 | `5432`      | Puerto                                   |
 | `ARGOS_POSTGRES_USER`                 | —           | Usuario (requerida)                      |
@@ -179,6 +180,11 @@ demostración. Como vive en el `.env`, cada quien tiene la suya, no se versiona 
 crearse aunque se borre la base. Después de cambiarla: `docker compose up --no-deps seed`.
 La pila completa (web + API + base) se levanta desde `WEB/` con `npm run docker:up`, que
 incluye este compose.
+
+### Producción (AWS)
+
+Se despliega con [`infra/desplegar.sh`](infra/desplegar.sh) (stack `ARGOS`, `us-east-2`). Qué hay, cómo
+entrar a la base y cómo restaurar: [docs/operacion.md](docs/operacion.md) §0.
 
 ### Imagen de producción
 

@@ -37,6 +37,9 @@ type Config struct {
 	Environment Environment `env:"ENVIRONMENT" envDefault:"local"`
 	Debug       bool        `env:"DEBUG" envDefault:"false"`
 	HTTPPort    int         `env:"HTTP_PORT" envDefault:"8000"`
+	// TrustProxy toma la IP del cliente de X-Forwarded-For (la ultima). Solo
+	// detras de CloudFront, con la API cerrada al resto.
+	TrustProxy bool `env:"TRUST_PROXY" envDefault:"false"`
 
 	// --- Base de datos PostgreSQL ---
 	PostgresHost     string `env:"POSTGRES_HOST" envDefault:"localhost"`

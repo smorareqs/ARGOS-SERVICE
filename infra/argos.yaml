@@ -1,0 +1,300 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: ARGOS - web, API, worker, PostgreSQL y archivos en un solo servidor de bajo costo detras de CloudFront.
+
+Parameters:
+  DbAccessCidr:
+    Type: String
+    Description: IP (en formato x.x.x.x/32) que puede entrar a PostgreSQL. Se cambia con infra/acceso-bd.sh.
+    AllowedPattern: '^\d{1,3}(\.\d{1,3}){3}/32$'
+  OriginSecurityGroupId:
+    Type: String
+    Default: ""
+    Description: Grupo CloudFront-VPCOrigins-Service-SG de esta VPC. Lo llena infra/desplegar.sh en la segunda pasada.
+  MailIdentity:
+    Type: String
+    Default: themis.com.gt
+    Description: Dominio verificado en SES desde el que salen los correos.
+  # Fija a proposito: con "la ultima" un despliegue cualquiera reemplazaria el servidor.
+  ImageId:
+    Type: AWS::EC2::Image::Id
+    Default: ami-08f29b2698171ffb3
+
+Conditions:
+  HasOriginGroup: !Not [!Equals [!Ref OriginSecurityGroupId, ""]]
+
+Resources:
+  # --- Red propia, separada del resto de la cuenta ---
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.60.0.0/24
+      EnableDnsHostnames: true
+      Tags: [{ Key: Name, Value: ARGOS }]
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags: [{ Key: Name, Value: ARGOS }]
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: { VpcId: !Ref Vpc, InternetGatewayId: !Ref InternetGateway }
+  Subnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.60.0.0/26
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      Tags: [{ Key: Name, Value: ARGOS }]
+  RouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags: [{ Key: Name, Value: ARGOS }]
+  DefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties: { RouteTableId: !Ref RouteTable, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref InternetGateway }
+  SubnetRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref Subnet, RouteTableId: !Ref RouteTable }
+
+  # La API solo se alcanza desde CloudFront; PostgreSQL, solo desde la IP autorizada.
+  # Sin SSH: al servidor se entra con Session Manager.
+  ServerSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: ARGOS-servidor
+      GroupDescription: ARGOS - API desde CloudFront y PostgreSQL desde la IP autorizada
+      VpcId: !Ref Vpc
+      Tags: [{ Key: Name, Value: ARGOS-servidor }]
+  DatabaseIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref ServerSecurityGroup
+      IpProtocol: tcp
+      FromPort: 5432
+      ToPort: 5432
+      CidrIp: !Ref DbAccessCidr
+      Description: PostgreSQL desde la IP autorizada
+  ApiIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Condition: HasOriginGroup
+    Properties:
+      GroupId: !Ref ServerSecurityGroup
+      IpProtocol: tcp
+      FromPort: 8000
+      ToPort: 8000
+      SourceSecurityGroupId: !Ref OriginSecurityGroupId
+      Description: API desde CloudFront
+
+  # --- Servidor: API, worker y PostgreSQL ---
+  ServerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: ARGOS-servidor
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: sts:AssumeRole }
+      ManagedPolicyArns: [!Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"]
+      Policies:
+        - PolicyName: argos
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: Archivos
+                Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: !Sub "arn:${AWS::Partition}:s3:::argos-archivos-${AWS::AccountId}/tenants/*"
+              - Sid: ListarArchivos
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub "arn:${AWS::Partition}:s3:::argos-archivos-${AWS::AccountId}"
+              - Sid: Despliegue
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub "arn:${AWS::Partition}:s3:::argos-operacion-${AWS::AccountId}/despliegue/*"
+              - Sid: Respaldos
+                Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub "arn:${AWS::Partition}:s3:::argos-operacion-${AWS::AccountId}/respaldos/*"
+              - Sid: Secretos
+                Effect: Allow
+                Action: ssm:GetParametersByPath
+                Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/argos/prod"
+              - Sid: Correo
+                Effect: Allow
+                Action: ses:SendEmail
+                Resource: !Sub "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*"
+                Condition:
+                  StringEquals: { ses:FromAddress: !Sub "no-reply@${MailIdentity}" }
+  ServerProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: { InstanceProfileName: ARGOS-servidor, Roles: [!Ref ServerRole] }
+  Server:
+    Type: AWS::EC2::Instance
+    DependsOn: [DefaultRoute, SubnetRoutes]
+    Properties:
+      InstanceType: t4g.micro
+      ImageId: !Ref ImageId
+      IamInstanceProfile: !Ref ServerProfile
+      DisableApiTermination: true
+      # "standard" evita cobros por rafaga de CPU: el costo queda fijo.
+      CreditSpecification: { CPUCredits: standard }
+      MetadataOptions: { HttpTokens: required, HttpPutResponseHopLimit: 1 }
+      NetworkInterfaces:
+        - DeviceIndex: "0"
+          SubnetId: !Ref Subnet
+          AssociatePublicIpAddress: true
+          GroupSet: [!Ref ServerSecurityGroup]
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: { VolumeSize: 8, VolumeType: gp3, Encrypted: true }
+      PropagateTagsToVolumeOnCreation: true
+      Tags: [{ Key: Name, Value: ARGOS }]
+  # La base vive en su propio disco: sobrevive si se reemplaza el servidor.
+  DataVolume:
+    Type: AWS::EC2::Volume
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      AvailabilityZone: !GetAtt Subnet.AvailabilityZone
+      Size: 10
+      VolumeType: gp3
+      Encrypted: true
+      Tags: [{ Key: Name, Value: ARGOS-base-de-datos }]
+  DataAttachment:
+    Type: AWS::EC2::VolumeAttachment
+    Properties: { InstanceId: !Ref Server, VolumeId: !Ref DataVolume, Device: /dev/sdf }
+  ServerIp:
+    Type: AWS::EC2::EIP
+    DependsOn: GatewayAttachment
+    Properties:
+      InstanceId: !Ref Server
+      Tags: [{ Key: Name, Value: ARGOS }]
+
+  # --- S3 ---
+  FilesBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "argos-archivos-${AWS::AccountId}"
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+      VersioningConfiguration: { Status: Enabled }
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: [!Sub "https://${Distribution.DomainName}"]
+            AllowedMethods: [GET, PUT, HEAD]
+            AllowedHeaders: ["*"]
+            ExposedHeaders: [ETag]
+            MaxAge: 3000
+      LifecycleConfiguration:
+        Rules:
+          # Lo borrado se puede recuperar 14 dias; despues desaparece de verdad
+          # (documentos de huespedes incluidos).
+          - Id: versiones-viejas
+            Status: Enabled
+            NoncurrentVersionExpiration: { NoncurrentDays: 14 }
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 2 }
+          - Id: marcadores
+            Status: Enabled
+            ExpiredObjectDeleteMarker: true
+  OperationsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "argos-operacion-${AWS::AccountId}"
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+      LifecycleConfiguration:
+        Rules:
+          - { Id: respaldos, Status: Enabled, Prefix: respaldos/, ExpirationInDays: 30 }
+          - { Id: despliegues, Status: Enabled, Prefix: despliegue/, ExpirationInDays: 90 }
+  WebBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "argos-web-${AWS::AccountId}"
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+  WebBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref WebBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: s3:GetObject
+            Resource: !Sub "${WebBucket.Arn}/*"
+            Condition:
+              StringEquals: { "aws:SourceArn": !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}" }
+
+  # --- CloudFront: un solo dominio con HTTPS para la web y la API ---
+  WebAccess:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig: { Name: ARGOS-web, OriginAccessControlOriginType: s3, SigningBehavior: always, SigningProtocol: sigv4 }
+  ApiOrigin:
+    Type: AWS::CloudFront::VpcOrigin
+    DependsOn: GatewayAttachment
+    Properties:
+      VpcOriginEndpointConfig:
+        Name: ARGOS-api
+        Arn: !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Server}"
+        HTTPPort: 8000
+        OriginProtocolPolicy: http-only
+  # Rutas del router de Angular: lo que no es un archivo devuelve index.html. Va
+  # aqui y no en CustomErrorResponses porque esas taparian los 404 de la API.
+  SpaFunction:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: ARGOS-spa
+      AutoPublish: true
+      FunctionConfig: { Comment: ARGOS - rutas de la web, Runtime: cloudfront-js-2.0 }
+      FunctionCode: |
+        function handler(event) {
+          var r = event.request;
+          if (!r.uri.split('/').pop().includes('.')) r.uri = '/index.html';
+          return r;
+        }
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Comment: ARGOS
+        Enabled: true
+        HttpVersion: http2and3
+        DefaultRootObject: index.html
+        Origins:
+          - Id: web
+            DomainName: !GetAtt WebBucket.RegionalDomainName
+            OriginAccessControlId: !Ref WebAccess
+            S3OriginConfig: { OriginAccessIdentity: "" }
+          - Id: api
+            DomainName: !GetAtt Server.PrivateDnsName
+            VpcOriginConfig: { VpcOriginId: !Ref ApiOrigin, OriginReadTimeout: 60 }
+        DefaultCacheBehavior:
+          TargetOriginId: web
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # CachingOptimized
+          ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03 # SecurityHeadersPolicy
+          FunctionAssociations: [{ EventType: viewer-request, FunctionARN: !GetAtt SpaFunction.FunctionARN }]
+        CacheBehaviors:
+          - PathPattern: /api/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            Compress: true
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # CachingDisabled
+            OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3 # AllViewer
+
+Outputs:
+  Url: { Value: !Sub "https://${Distribution.DomainName}" }
+  DistributionId: { Value: !Ref Distribution }
+  ServerId: { Value: !Ref Server }
+  DatabaseHost: { Value: !Ref ServerIp }
+  VpcId: { Value: !Ref Vpc }
+  FilesBucketName: { Value: !Ref FilesBucket }
+  OperationsBucketName: { Value: !Ref OperationsBucket }
+  WebBucketName: { Value: !Ref WebBucket }

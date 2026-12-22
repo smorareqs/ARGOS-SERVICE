@@ -32,17 +32,32 @@ func CurrentPrincipal(ctx context.Context) (auth.Principal, bool) {
 }
 
 // WithClientIP guarda en el contexto la IP de origen y el agente de usuario
-// de la peticion. Se usan para el bloqueo por intentos fallidos, las sesiones
-// y la bitacora.
-func WithClientIP(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err != nil {
-			host = r.RemoteAddr
+// de la peticion. Se usan para el bloqueo por intentos fallidos, los limites
+// por IP, las sesiones y la bitacora. Con trustProxy la IP es la ultima de
+// X-Forwarded-For, que es la que agrega CloudFront: las anteriores las escribe
+// el cliente y no son confiables. Solo se activa si la API no se alcanza sin
+// pasar por el proxy.
+func WithClientIP(trustProxy bool) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ctx := reqctx.WithClient(r.Context(), clientIP(r, trustProxy), r.UserAgent())
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+}
+
+func clientIP(r *http.Request, trustProxy bool) string {
+	if trustProxy {
+		hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+		if ip := net.ParseIP(strings.TrimSpace(hops[len(hops)-1])); ip != nil {
+			return ip.String()
 		}
-		ctx := reqctx.WithClient(r.Context(), host, r.UserAgent())
-		next.ServeHTTP(w, r.WithContext(ctx))
-	})
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
 }
 
 // ClientIP devuelve la IP de origen (vacia si no se conoce).

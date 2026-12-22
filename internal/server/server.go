@@ -34,7 +34,7 @@ func New(cfg config.Config, log *slog.Logger, svc app.Services) http.Handler {
 	router.Use(accessLog(log))
 	router.Use(middleware.Recoverer)
 	router.Use(corsHandler(cfg.CORSOrigins))
-	router.Use(api.WithClientIP)
+	router.Use(api.WithClientIP(cfg.TrustProxy))
 	// Limite por IP en acceso y rutas publicas (fase06.md §5).
 	router.Use(api.RateLimitIP(ratelimit.PerMinute(cfg.RateLimitAuth), v1.Prefix+"/auth/login", v1.Prefix+"/auth/password/", v1.Prefix+"/auth/select-tenant", v1.Prefix+"/auth/refresh"))
 	router.Use(api.RateLimitIP(ratelimit.PerMinute(cfg.RateLimitPublic), v1.Prefix+"/public/"))

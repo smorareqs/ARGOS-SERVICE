@@ -4,6 +4,45 @@ Para quien despliega y mantiene el backend. Los comandos usan el binario `argos`
 corren como `docker run --env-file … argos-backend <comando>`. La configuración completa está en el
 README (todas las variables con prefijo `ARGOS_`).
 
+## 0. Producción en AWS
+
+Todo vive en el stack **ARGOS** de CloudFormation (`us-east-2`), definido en
+[`infra/argos.yaml`](../infra/argos.yaml). Está pensado para poco uso y bajo costo (unos 12 USD al
+mes): un solo servidor, sin balanceador ni base administrada.
+
+| Pieza | Qué es |
+| --- | --- |
+| CloudFront | Un dominio con HTTPS: `/api/*` va al servidor por la red privada (VPC origin) y lo demás a la web en S3 |
+| EC2 `ARGOS` (`t4g.micro`) | `argos-api`, `argos-worker` y PostgreSQL 16 como servicios de systemd. La base vive en su propio disco |
+| S3 `argos-archivos-*` | Archivos de las empresas, con versiones por 14 días |
+| S3 `argos-operacion-*` | Respaldos (`respaldos/`, 30 días) y binarios desplegados (`despliegue/`, 90 días) |
+| S3 `argos-web-*` | Build de la web |
+| Parameter Store `/argos/prod/*` | Secretos, cifrados |
+
+```bash
+infra/desplegar.sh            # infraestructura, backend y web
+infra/desplegar.sh backend    # solo API y worker (respalda, migra y reinicia)
+infra/desplegar.sh web        # solo la web
+infra/acceso-bd.sh            # autoriza tu IP actual en PostgreSQL
+aws ssm start-session --region us-east-2 --target <ServerId>   # entrar al servidor (no hay SSH)
+```
+
+* La dirección y los identificadores salen de `aws cloudformation describe-stacks --region us-east-2
+  --stack-name ARGOS --query "Stacks[0].Outputs"`.
+* **PostgreSQL** solo acepta la IP autorizada, con TLS (`sslmode=require`) y con un usuario personal que
+  lee y escribe en todos los schemas pero no cambia su estructura. Usuario y clave en
+  `/argos/prod/db-persona-usuario` y `/argos/prod/db-persona-password`.
+* **Registros:** `journalctl -u argos-api -f` (o `argos-worker`) en el servidor.
+* **Respaldo:** `argos-respaldo.timer`, todos los días a las 2:00 de Guatemala, y antes de cada
+  despliegue. Restaurar: copiar el `.dump` al servidor y `pg_restore --clean --if-exists -d argos`.
+* **Volver a la versión anterior:** `mv /opt/argos/argos.anterior /opt/argos/argos` y reiniciar los dos
+  servicios (solo si el despliegue no trajo migraciones; si las trajo, restaurar también el respaldo).
+* **Mapa de Google y push:** guardar `/argos/prod/google-maps-key` (con el dominio de CloudFront entre
+  sus sitios permitidos) y `/argos/prod/fcm-credentials` (JSON de la cuenta de servicio) como
+  `SecureString` y correr `infra/desplegar.sh backend`. Sin ellas, mapa ilustrado y push solo en el log.
+* **Si crece el uso:** cambiar `InstanceType` (reinicia el servidor unos minutos) o pasar la base a RDS con
+  `pg_dump` y las variables `ARGOS_POSTGRES_*`.
+
 ## 1. Procesos
 
 | Proceso | Comando | Réplicas |
