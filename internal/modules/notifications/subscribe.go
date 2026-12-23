@@ -12,6 +12,8 @@ import (
 	"github.com/smorareqs/argos-service/internal/modules/alerts"
 	"github.com/smorareqs/argos-service/internal/modules/authz"
 	"github.com/smorareqs/argos-service/internal/modules/disciplinary"
+	"github.com/smorareqs/argos-service/internal/modules/evaluations"
+	"github.com/smorareqs/argos-service/internal/modules/hrrequests"
 	"github.com/smorareqs/argos-service/internal/modules/inventory"
 	"github.com/smorareqs/argos-service/internal/modules/maintenance"
 	"github.com/smorareqs/argos-service/internal/modules/payroll"
@@ -49,6 +51,15 @@ func (s *Service) Subscribe(bus *events.Bus) {
 	on(payroll.EventClosed, s.onPayroll)
 	on(disciplinary.EventCreated, s.onDisciplinary)
 	on(disciplinary.EventAcknowledged, s.onDisciplinary)
+	// Fase 7: solicitudes, cuadro de turnos, cronograma y evaluaciones.
+	on(hrrequests.EventCreated, s.onHRRequest)
+	on(hrrequests.EventPeerNeeded, s.onHRRequest)
+	on(hrrequests.EventDecided, s.onHRRequest)
+	on(hrrequests.EventCancelled, s.onHRRequest)
+	on(hrrequests.EventRosterPlanned, s.onRosterPlanned)
+	on(maintenance.EventTicketScheduled, s.onTicketScheduled)
+	on(evaluations.EventShared, s.onEvaluation)
+	on(evaluations.EventAcknowledged, s.onEvaluation)
 }
 
 // as lee el Data del evento sea valor o puntero.
@@ -454,6 +465,144 @@ func (s *Service) onDisciplinary(ctx context.Context, q database.Querier, e even
 		Data:     map[string]any{"action_id": a.ID.String()},
 		Channels: []string{ChannelInApp},
 	})
+}
+
+var requestLabels = map[string]string{
+	"vacation":   "vacaciones",
+	"leave":      "permiso",
+	"shift_swap": "cambio de turno",
+}
+
+// requestDates: "3 ene" o "3 ene – 7 ene".
+func requestDates(r hrrequests.EmployeeRequest) string {
+	if r.EndsOn == "" || r.EndsOn == r.StartsOn {
+		return humanDate(r.StartsOn)
+	}
+	return humanDate(r.StartsOn) + " – " + humanDate(r.EndsOn)
+}
+
+// onHRRequest avisa de una solicitud (fase07 §4.4). Los destinatarios ya
+// vienen calculados en el evento, sin quien hizo el cambio.
+func (s *Service) onHRRequest(ctx context.Context, q database.Querier, e events.Event) error {
+	ev, ok := as[hrrequests.EmployeeRequestEvent](e.Data)
+	if !ok || len(ev.RecipientUserIDs) == 0 {
+		return nil
+	}
+	r := ev.Request
+	label := requestLabels[r.Type]
+	if label == "" {
+		label = "solicitud"
+	}
+	n := Notice{
+		Recipients: ev.RecipientUserIDs, Except: e.ActorID,
+		Route:    "/rrhh?solicitud=" + r.ID.String(),
+		AppRoute: "/hr/requests/" + r.ID.String(),
+		Data:     map[string]any{"request_id": r.ID.String(), "type": r.Type, "status": r.Status},
+		Channels: []string{ChannelPush},
+	}
+	switch e.Type {
+	case hrrequests.EventCreated:
+		n.Type = TypeHRRequest
+		n.Title = r.Employee.FullName + " pide " + label
+		n.Body = requestDates(r) + " · por aprobar"
+	case hrrequests.EventPeerNeeded:
+		n.Type = TypeHRRequest
+		n.Title = r.Employee.FullName + " te pide cambiar turno"
+		n.Body = "Da su turno del " + humanDate(r.StartsOn)
+		if r.PeerDate != nil {
+			n.Body += " por el tuyo del " + humanDate(*r.PeerDate)
+		}
+	case hrrequests.EventDecided:
+		n.Type = TypeHRRequestDecided
+		switch r.Status {
+		case "approved":
+			n.Title = "Aprobaron tu " + label
+		case "rejected":
+			n.Title = "Rechazaron tu " + label
+		default:
+			n.Title = "Tu solicitud de " + label + " cambió"
+		}
+		n.Body = requestDates(r)
+		if r.DecisionNote != nil && strings.TrimSpace(*r.DecisionNote) != "" {
+			n.Body += ": " + strings.TrimSpace(*r.DecisionNote)
+		}
+	case hrrequests.EventCancelled:
+		n.Type = TypeHRRequest
+		n.Title = r.Employee.FullName + " canceló su " + label
+		n.Body = requestDates(r)
+		n.Channels = []string{ChannelInApp}
+	default:
+		return nil
+	}
+	return s.Notify(ctx, q, e.TenantID, n)
+}
+
+// onRosterPlanned: armaron o cambiaron días del cuadro (fase07 §4.7).
+func (s *Service) onRosterPlanned(ctx context.Context, q database.Querier, e events.Event) error {
+	ev, ok := as[hrrequests.RosterPlannedEvent](e.Data)
+	if !ok || len(ev.RecipientUserIDs) == 0 {
+		return nil
+	}
+	body := "Del " + humanDate(ev.From) + " al " + humanDate(ev.To) + ". Revisa tus turnos."
+	if ev.From == ev.To {
+		body = "El " + humanDate(ev.From) + ". Revisa tus turnos."
+	}
+	return s.Notify(ctx, q, e.TenantID, Notice{
+		Recipients: ev.RecipientUserIDs, Except: e.ActorID, Type: TypeRosterPlanned,
+		Title: "Tu horario de la semana cambió", Body: body,
+		Route: "/rrhh?tab=turnos", AppRoute: "/roster",
+		Data:     map[string]any{"from": ev.From, "to": ev.To},
+		Channels: []string{ChannelPush},
+	})
+}
+
+// onTicketScheduled: el jefe de mantenimiento le puso día a una orden
+// (fase07 §4.2). Le llega a quien la tiene asignada.
+func (s *Service) onTicketScheduled(ctx context.Context, q database.Querier, e events.Event) error {
+	ev, ok := as[maintenance.TicketEvent](e.Data)
+	if !ok || ev.Ticket.AssigneeID == nil {
+		return nil
+	}
+	t := ev.Ticket
+	title := fmt.Sprintf("Incidencia #%d programada", t.Number)
+	body := t.Title
+	if t.ScheduledFor != nil {
+		body = "Para el " + humanDate(*t.ScheduledFor) + " · " + t.Title
+	} else {
+		title = fmt.Sprintf("Incidencia #%d sin día", t.Number)
+	}
+	return s.Notify(ctx, q, e.TenantID, Notice{
+		Recipients: one(t.AssigneeID), Except: e.ActorID, Type: TypeTicketScheduled,
+		Title: title, Body: body,
+		Route: "/mantenimiento?ticket=" + t.ID.String(), AppRoute: "/tickets/" + t.ID.String(),
+		Data:     map[string]any{"ticket_id": t.ID.String()},
+		Channels: []string{ChannelPush},
+	})
+}
+
+// onEvaluation (fase07 §4.8). Nunca lleva el puntaje en el push.
+func (s *Service) onEvaluation(ctx context.Context, q database.Querier, e events.Event) error {
+	ev, ok := as[evaluations.EvaluationEvent](e.Data)
+	if !ok || len(ev.RecipientUserIDs) == 0 {
+		return nil
+	}
+	v := ev.Evaluation
+	n := Notice{
+		Recipients: ev.RecipientUserIDs, Except: e.ActorID,
+		Data: map[string]any{"evaluation_id": v.ID.String()},
+	}
+	if e.Type == evaluations.EventShared {
+		n.Type, n.Channels = TypeEvaluation, []string{ChannelPush}
+		n.Title = "Tienes una evaluación nueva"
+		n.Body = v.TemplateName + " del " + humanDate(v.EvaluatedOn) + ". Léela y da tu acuse."
+		n.Route, n.AppRoute = "/perfil", "/evaluations/"+v.ID.String()
+	} else {
+		n.Type, n.Channels = TypeEvaluationAck, []string{ChannelInApp}
+		n.Title = v.EmployeeName + " dio acuse de su evaluación"
+		n.Body = deref(v.AcknowledgementNote, v.TemplateName)
+		n.Route, n.AppRoute = "/rrhh?evaluacion="+v.ID.String(), "/alerts"
+	}
+	return s.Notify(ctx, q, e.TenantID, n)
 }
 
 // ── Textos ────────────────────────────────────────────────

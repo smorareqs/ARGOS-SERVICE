@@ -53,6 +53,13 @@ const (
 	TypeAttendanceDecided   = "attendance_justification_decided"
 	// Fase 6 (Persona B): una cerradura no acepto el codigo de una reserva.
 	TypeLockFailed = "lock_failed"
+	// Fase 7 (Persona B): solicitudes, cuadro de turnos, cronograma y evaluaciones.
+	TypeHRRequest        = "hr_request"
+	TypeHRRequestDecided = "hr_request_decided"
+	TypeRosterPlanned    = "roster_planned"
+	TypeTicketScheduled  = "ticket_scheduled"
+	TypeEvaluation       = "evaluation_shared"
+	TypeEvaluationAck    = "evaluation_acknowledged"
 )
 
 // Critical son los avisos que no se pueden apagar (fase03 §2).
@@ -184,6 +191,13 @@ var Labels = map[string]string{
 	TypeAttendanceDecided:    "Respuesta a mis justificaciones",
 
 	TypeLockFailed: "Fallas de cerraduras",
+
+	TypeHRRequest:        "Solicitudes de vacaciones, permisos y cambios de turno",
+	TypeHRRequestDecided: "Respuesta a mis solicitudes",
+	TypeRosterPlanned:    "Cambios en mi horario",
+	TypeTicketScheduled:  "Incidencias programadas",
+	TypeEvaluation:       "Evaluaciones nuevas",
+	TypeEvaluationAck:    "Acuses de evaluaciones",
 }
 
 // Service es la bandeja y el envio de avisos.
