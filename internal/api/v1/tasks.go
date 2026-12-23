@@ -97,6 +97,50 @@ type taskAssignablesOutput struct {
 	Body []tasks.TaskAssignee
 }
 
+type taskHelpersInput struct {
+	TaskID uuid.UUID `path:"task_id" format:"uuid"`
+	Body   tasks.TaskHelpers
+}
+
+type taskPartInput struct {
+	TaskID uuid.UUID `path:"task_id" format:"uuid"`
+	Body   tasks.TaskPart
+}
+
+type taskChecklistInput struct {
+	TaskID uuid.UUID `path:"task_id" format:"uuid"`
+	Body   tasks.TaskChecklist
+}
+
+type taskDefaultChecklistInput struct {
+	PropertyID uuid.UUID `query:"property_id" format:"uuid" required:"true"`
+}
+
+type taskChecklistOutput struct {
+	Body tasks.TaskChecklist
+}
+
+type taskTemplatesOutput struct {
+	Body []tasks.TaskTemplateRead
+}
+
+type taskTemplateOutput struct {
+	Body tasks.TaskTemplateRead
+}
+
+type taskTemplatePath struct {
+	TemplateID uuid.UUID `path:"template_id" format:"uuid"`
+}
+
+type taskTemplateCreateInput struct {
+	Body tasks.TaskTemplateInput
+}
+
+type taskTemplateUpdateInput struct {
+	TemplateID uuid.UUID `path:"template_id" format:"uuid"`
+	Body       tasks.TaskTemplateInput
+}
+
 func decisionOf(b *tasks.TaskDecision) tasks.TaskDecision {
 	if b == nil {
 		return tasks.TaskDecision{}
@@ -159,7 +203,7 @@ func registerTasks(v1 huma.API, svc *tasks.Service, guard *api.Guard) {
 	}))
 	huma.Register(grp, huma.Operation{
 		OperationID: "create-task", Method: http.MethodPost, Path: "/tasks", Summary: "Programar una tarea",
-		Description:   "Las limpiezas y las inspecciones copian el checklist de la propiedad (o el de por defecto).",
+		Description:   "Sin items, las limpiezas y las inspecciones copian el checklist de la propiedad (o el de por defecto). helpers son los subempleados del encargado (assignee_id).",
 		DefaultStatus: http.StatusCreated, Middlewares: manage, Errors: []int{http.StatusUnprocessableEntity},
 	}, authed(func(ctx context.Context, p auth.Principal, in *taskCreateInput) (*taskOutput, error) {
 		out, err := svc.Create(ctx, p.Actor(), in.Body)
@@ -205,10 +249,12 @@ func registerTasks(v1 huma.API, svc *tasks.Service, guard *api.Guard) {
 		return &generateOutput{Body: out}, err
 	}))
 
+	registerTaskTeams(grp, svc, guard)
+
 	// Ejecucion (app).
 	huma.Register(grp, huma.Operation{
 		OperationID: "start-task", Method: http.MethodPost, Path: "/tasks/{task_id}/start", Summary: "Iniciar",
-		Description: "Requiere GPS. Solo el asignado (o quien asigna); sin asignado, la toma quien la inicia.",
+		Description: "Requiere GPS. Solo el equipo de la tarea (o quien asigna); sin encargado, la toma quien la inicia.",
 		Middlewares: execute, Errors: []int{http.StatusNotFound, http.StatusForbidden, http.StatusUnprocessableEntity},
 	}, authed(func(ctx context.Context, p auth.Principal, in *taskStartInput) (*taskDetailOutput, error) {
 		out, err := svc.Start(ctx, p.Actor(), in.TaskID, in.Body)
@@ -237,5 +283,76 @@ func registerTasks(v1 huma.API, svc *tasks.Service, guard *api.Guard) {
 	}, authed(func(ctx context.Context, p auth.Principal, in *taskCompleteInput) (*taskDetailOutput, error) {
 		out, err := svc.Complete(ctx, p.Actor(), in.TaskID, in.Body)
 		return &taskDetailOutput{Body: out}, err
+	}))
+}
+
+// registerTaskTeams: subempleados, checklist propio y plantillas de tareas
+// (fase08.md).
+func registerTaskTeams(grp huma.API, svc *tasks.Service, guard *api.Guard) {
+	manage := guard.RequirePermission(authz.TasksManage)
+	assign := guard.RequireAnyPermission(authz.TasksAssign, authz.TasksManage)
+	execute := guard.RequirePermission(authz.TasksExecute)
+	templates := guard.RequirePermission(authz.TasksTemplates)
+	useTemplates := guard.RequireAnyPermission(authz.TasksManage, authz.TasksTemplates)
+
+	huma.Register(grp, huma.Operation{
+		OperationID: "set-task-helpers", Method: http.MethodPut, Path: "/tasks/{task_id}/helpers", Summary: "Subempleados y sus areas",
+		Description: "Reemplaza el equipo de una tarea abierta. El encargado (assignee_id) se cambia con reschedule.",
+		Middlewares: assign, Errors: []int{http.StatusNotFound, http.StatusUnprocessableEntity},
+	}, authed(func(ctx context.Context, p auth.Principal, in *taskHelpersInput) (*taskDetailOutput, error) {
+		out, err := svc.SetHelpers(ctx, p.Actor(), in.TaskID, in.Body)
+		return &taskDetailOutput{Body: out}, err
+	}))
+	huma.Register(grp, huma.Operation{
+		OperationID: "set-task-my-part", Method: http.MethodPost, Path: "/tasks/{task_id}/my-part", Summary: "Termine mi parte",
+		Description: "Para el subempleado. Terminar exige los puntos y las fotos de sus areas; avisa al encargado.",
+		Middlewares: execute, Errors: []int{http.StatusNotFound, http.StatusForbidden, http.StatusUnprocessableEntity},
+	}, authed(func(ctx context.Context, p auth.Principal, in *taskPartInput) (*taskDetailOutput, error) {
+		out, err := svc.MyPart(ctx, p.Actor(), in.TaskID, in.Body)
+		return &taskDetailOutput{Body: out}, err
+	}))
+	huma.Register(grp, huma.Operation{
+		OperationID: "set-task-checklist", Method: http.MethodPut, Path: "/tasks/{task_id}/checklist", Summary: "Checklist de la tarea",
+		Description: "Reemplaza los puntos y que fotos piden. Solo antes de iniciarla.",
+		Middlewares: manage, Errors: []int{http.StatusNotFound, http.StatusUnprocessableEntity},
+	}, authed(func(ctx context.Context, p auth.Principal, in *taskChecklistInput) (*taskDetailOutput, error) {
+		out, err := svc.SetChecklist(ctx, p.Actor(), in.TaskID, in.Body)
+		return &taskDetailOutput{Body: out}, err
+	}))
+	huma.Register(grp, huma.Operation{
+		OperationID: "get-default-task-checklist", Method: http.MethodGet, Path: "/tasks/default-checklist",
+		Summary: "Checklist que copiaria una tarea", Description: "El de la propiedad o el de por defecto, para ajustarlo antes de crearla.",
+		Middlewares: manage, Errors: []int{http.StatusNotFound},
+	}, authed(func(ctx context.Context, p auth.Principal, in *taskDefaultChecklistInput) (*taskChecklistOutput, error) {
+		out, err := svc.DefaultChecklist(ctx, p.Actor(), in.PropertyID)
+		return &taskChecklistOutput{Body: out}, err
+	}))
+	huma.Register(grp, huma.Operation{
+		OperationID: "list-task-templates", Method: http.MethodGet, Path: "/task-templates", Summary: "Plantillas de tareas",
+		Description: "Las mas usadas primero. Se usan mandando template_id en POST /tasks.", Middlewares: useTemplates,
+	}, authed(func(ctx context.Context, _ auth.Principal, _ *struct{}) (*taskTemplatesOutput, error) {
+		out, err := svc.ListTemplates(ctx)
+		return &taskTemplatesOutput{Body: out}, err
+	}))
+	huma.Register(grp, huma.Operation{
+		OperationID: "create-task-template", Method: http.MethodPost, Path: "/task-templates", Summary: "Crear plantilla de tarea",
+		DefaultStatus: http.StatusCreated, Middlewares: templates, Errors: []int{http.StatusUnprocessableEntity},
+	}, authed(func(ctx context.Context, p auth.Principal, in *taskTemplateCreateInput) (*taskTemplateOutput, error) {
+		out, err := svc.SaveTemplate(ctx, p.Actor(), nil, in.Body)
+		return &taskTemplateOutput{Body: out}, err
+	}))
+	huma.Register(grp, huma.Operation{
+		OperationID: "update-task-template", Method: http.MethodPut, Path: "/task-templates/{template_id}", Summary: "Cambiar plantilla de tarea",
+		Middlewares: templates, Errors: []int{http.StatusNotFound, http.StatusUnprocessableEntity},
+	}, authed(func(ctx context.Context, p auth.Principal, in *taskTemplateUpdateInput) (*taskTemplateOutput, error) {
+		out, err := svc.SaveTemplate(ctx, p.Actor(), &in.TemplateID, in.Body)
+		return &taskTemplateOutput{Body: out}, err
+	}))
+	huma.Register(grp, huma.Operation{
+		OperationID: "delete-task-template", Method: http.MethodDelete, Path: "/task-templates/{template_id}", Summary: "Borrar plantilla de tarea",
+		Description: "Las tareas ya creadas no cambian.", DefaultStatus: http.StatusNoContent,
+		Middlewares: templates, Errors: []int{http.StatusNotFound},
+	}, authed(func(ctx context.Context, p auth.Principal, in *taskTemplatePath) (*struct{}, error) {
+		return nil, svc.DeleteTemplate(ctx, p.Actor(), in.TemplateID)
 	}))
 }
