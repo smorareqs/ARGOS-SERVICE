@@ -16,6 +16,7 @@ package chat
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -47,13 +48,15 @@ const JobArchive = "chat_archive"
 
 // Errores del modulo.
 var (
-	ErrNotFound     = apperr.New(apperr.KindNotFound, "La conversación no existe.")
-	ErrEmpty        = apperr.New(apperr.KindValidation, "Escribe un mensaje o adjunta una foto.").WithField("body.body")
-	ErrArchived     = apperr.New(apperr.KindValidation, "Esta conversación ya está archivada.")
-	ErrPeople       = apperr.New(apperr.KindValidation, "Elige al menos una persona de la empresa.").WithField("body.user_ids")
-	ErrUnknownUser  = apperr.New(apperr.KindValidation, "Una de las personas no está en la empresa.").WithField("body.user_ids")
-	ErrKind         = apperr.New(apperr.KindValidation, "Solo se crean conversaciones internas; las de huéspedes salen de la reserva.").WithField("body.kind")
-	ErrImage        = apperr.New(apperr.KindValidation, "La foto no se subió bien. Intenta de nuevo.").WithField("body.file_id")
+	ErrNotFound    = apperr.New(apperr.KindNotFound, "La conversación no existe.")
+	ErrEmpty       = apperr.New(apperr.KindValidation, "Escribe un mensaje o adjunta una foto.").WithField("body.body")
+	ErrArchived    = apperr.New(apperr.KindValidation, "Esta conversación ya está archivada.")
+	ErrPeople      = apperr.New(apperr.KindValidation, "Elige al menos una persona de la empresa.").WithField("body.user_ids")
+	ErrUnknownUser = apperr.New(apperr.KindValidation, "Una de las personas no está en la empresa.").WithField("body.user_ids")
+	ErrKind        = apperr.New(apperr.KindValidation, "Solo se crean conversaciones internas; las de huéspedes salen de la reserva.").WithField("body.kind")
+	ErrImage       = apperr.New(apperr.KindValidation, "La foto no se subió bien. Intenta de nuevo.").WithField("body.file_id")
+	// ErrAttachment: un adjunto no esta listo, no es del chat o lo subio otra persona.
+	ErrAttachment   = apperr.New(apperr.KindValidation, "Un adjunto no se subió bien. Quítalo e intenta de nuevo.").WithField("body.file_ids")
 	ErrGuestOnly    = apperr.New(apperr.KindValidation, "En la conversación con el huésped no se agregan personas a mano.")
 	ErrNotAllowed   = apperr.New(apperr.KindPermissionDenied, "No puedes cambiar los participantes de esta conversación.")
 	ErrFeature      = apperr.New(apperr.KindPermissionDenied, "El chat con la empresa no está activo para tu estancia.")
@@ -87,16 +90,33 @@ type ChatReservation struct {
 
 // ChatMessage es un mensaje.
 type ChatMessage struct {
-	ID             uuid.UUID `json:"id" format:"uuid"`
-	ConversationID uuid.UUID `json:"conversation_id" format:"uuid"`
-	SenderType     string    `json:"sender_type" enum:"user,guest,system"`
-	SenderID       string    `json:"sender_id" doc:"Vacio en los mensajes del sistema."`
-	SenderName     string    `json:"sender_name"`
-	Body           *string   `json:"body" nullable:"true"`
-	FileURL        *string   `json:"file_url" nullable:"true" doc:"URL firmada de la foto (1 h)."`
-	CreatedAt      time.Time `json:"created_at"`
-	Mine           bool      `json:"mine" doc:"Lo mando quien tiene la sesion."`
+	ID             uuid.UUID        `json:"id" format:"uuid"`
+	ConversationID uuid.UUID        `json:"conversation_id" format:"uuid"`
+	SenderType     string           `json:"sender_type" enum:"user,guest,system"`
+	SenderID       string           `json:"sender_id" doc:"Vacio en los mensajes del sistema."`
+	SenderName     string           `json:"sender_name"`
+	Body           *string          `json:"body" nullable:"true"`
+	FileURL        *string          `json:"file_url" nullable:"true" doc:"Obsoleto: la primera foto (apps viejas). Usar attachments."`
+	Attachments    []ChatAttachment `json:"attachments" doc:"Fotos y videos, en orden (fase07 §4.6)."`
+	CreatedAt      time.Time        `json:"created_at"`
+	Mine           bool             `json:"mine" doc:"Lo mando quien tiene la sesion."`
 }
+
+// ChatAttachment es una foto o un video de un mensaje, con URL firmada (15 min).
+type ChatAttachment struct {
+	FileID      uuid.UUID `json:"file_id" format:"uuid"`
+	Kind        string    `json:"kind" enum:"image,video"`
+	ContentType string    `json:"content_type"`
+	URL         string    `json:"url"`
+	SizeBytes   int64     `json:"size_bytes"`
+	Name        string    `json:"name"`
+}
+
+// AttachmentTTL es cuanto dura la URL de un adjunto.
+const AttachmentTTL = 15 * time.Minute
+
+// MaxAttachments es cuantos adjuntos lleva un mensaje.
+const MaxAttachments = 10
 
 // Conversation es una conversacion con su resumen.
 type Conversation struct {
@@ -134,9 +154,28 @@ type ConversationCreate struct {
 
 // MessageCreate es el cuerpo de POST .../messages.
 type MessageCreate struct {
-	_      struct{}   `additionalProperties:"true"`
-	Body   string     `json:"body,omitempty" maxLength:"4000"`
-	FileID *uuid.UUID `json:"file_id,omitempty" format:"uuid" doc:"Foto subida con module=chat, kind=image."`
+	_       struct{}    `additionalProperties:"true"`
+	Body    string      `json:"body,omitempty" maxLength:"4000"`
+	FileIDs []uuid.UUID `json:"file_ids,omitempty" maxItems:"10" doc:"Fotos y videos subidos con module=chat, kind=photo|video (o image)."`
+	FileID  *uuid.UUID  `json:"file_id,omitempty" format:"uuid" doc:"Obsoleto: una sola foto. Usar file_ids."`
+}
+
+// files junta file_ids y el file_id viejo, sin repetir.
+func (in MessageCreate) files() []uuid.UUID {
+	out := make([]uuid.UUID, 0, len(in.FileIDs)+1)
+	for _, id := range append(slices.Clone(in.FileIDs), derefID(in.FileID)...) {
+		if id != uuid.Nil && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func derefID(id *uuid.UUID) []uuid.UUID {
+	if id == nil {
+		return nil
+	}
+	return []uuid.UUID{*id}
 }
 
 // ParticipantAdd es el cuerpo de POST .../participants.
@@ -232,6 +271,7 @@ type msgRow struct {
 	SenderName     string    `db:"sender_name"`
 	Body           *string   `db:"body"`
 	FileKey        *string   `db:"file_key"`
+	Attachments    []byte    `db:"attachments"`
 	CreatedAt      time.Time `db:"created_at"`
 }
 
@@ -239,7 +279,13 @@ const msgSelect = `
 	SELECT m.id, m.conversation_id, m.sender_type,
 	       coalesce(m.sender_user_id::text, m.sender_guest_id::text, '') AS sender_id,
 	       coalesce(u.full_name, g.full_name, 'ARGOS') AS sender_name,
-	       m.body, f.s3_key AS file_key, m.created_at
+	       m.body, f.s3_key AS file_key,
+	       (SELECT coalesce(json_agg(json_build_object('file_id', a.file_id, 'key', af.s3_key, 'kind', af.kind,
+	                 'content_type', af.content_type, 'size_bytes', af.size_bytes, 'name', coalesce(af.original_name, ''))
+	                 ORDER BY a.position), '[]'::json)::text::bytea
+	          FROM message_attachments a JOIN files af ON af.id = a.file_id AND af.deleted_at IS NULL
+	         WHERE a.message_id = m.id) AS attachments,
+	       m.created_at
 	FROM messages m
 	LEFT JOIN shared.users u ON u.id = m.sender_user_id
 	LEFT JOIN guests g ON g.id = m.sender_guest_id
@@ -254,6 +300,34 @@ func (s *Service) message(ctx context.Context, tenantID uuid.UUID, r msgRow, v v
 	if r.FileKey != nil && s.storage != nil {
 		if url, err := s.storage.PresignDownload(ctx, tenantID, *r.FileKey, time.Hour); err == nil {
 			m.FileURL = &url
+		}
+	}
+	m.Attachments = []ChatAttachment{}
+	var list []struct {
+		FileID      uuid.UUID `json:"file_id"`
+		Key         string    `json:"key"`
+		Kind        string    `json:"kind"`
+		ContentType string    `json:"content_type"`
+		SizeBytes   int64     `json:"size_bytes"`
+		Name        string    `json:"name"`
+	}
+	if len(r.Attachments) > 0 && s.storage != nil && json.Unmarshal(r.Attachments, &list) == nil {
+		for _, a := range list {
+			url, err := s.storage.PresignDownload(ctx, tenantID, a.Key, AttachmentTTL)
+			if err != nil {
+				continue
+			}
+			kind := "image"
+			if a.Kind == "video" || strings.HasPrefix(a.ContentType, "video/") {
+				kind = "video"
+			}
+			name := a.Name
+			if name == "" {
+				name = map[string]string{"image": "Foto", "video": "Video"}[kind]
+			}
+			m.Attachments = append(m.Attachments, ChatAttachment{
+				FileID: a.FileID, Kind: kind, ContentType: a.ContentType, URL: url, SizeBytes: a.SizeBytes, Name: name,
+			})
 		}
 	}
 	return m
@@ -627,8 +701,12 @@ func (s *Service) Create(ctx context.Context, actor authz.Actor, in Conversation
 // Send manda un mensaje del actor.
 func (s *Service) Send(ctx context.Context, actor authz.Actor, id uuid.UUID, in MessageCreate) (ChatMessage, error) {
 	body := strings.TrimSpace(in.Body)
-	if body == "" && in.FileID == nil {
+	files := in.files()
+	if body == "" && len(files) == 0 {
 		return ChatMessage{}, ErrEmpty
+	}
+	if len(files) > MaxAttachments {
+		return ChatMessage{}, ErrAttachment
 	}
 	return database.InTxValue(ctx, s.db, func(q database.Querier) (ChatMessage, error) {
 		c, err := load(ctx, q, actor, id, true)
@@ -647,25 +725,39 @@ func (s *Service) Send(ctx context.Context, actor authz.Actor, id uuid.UUID, in 
 		if body != "" {
 			bodyPtr = &body
 		}
-		// La foto se liga antes de insertar: un mensaje sin texto ni foto viola
-		// ck_messages_content.
+		// Los archivos se ligan antes de insertar: un mensaje sin texto ni foto
+		// viola ck_messages_content. messages.file_id lleva el primero (apps
+		// viejas leen file_url).
 		msgID := uuid.New()
-		if in.FileID != nil {
+		for _, f := range files {
 			tag, err := q.Exec(ctx, `
 				UPDATE files SET entity_type = 'message', entity_id = $1, updated_at = now()
-				WHERE id = $2 AND module = 'chat' AND kind = 'image' AND status = 'ready'
-				  AND uploaded_by_user_id = $3 AND entity_id IS NULL`, msgID, *in.FileID, actor.UserID)
+				WHERE id = $2 AND module = 'chat' AND kind IN ('image', 'photo', 'video') AND status = 'ready'
+				  AND uploaded_by_user_id = $3 AND entity_id IS NULL`, msgID, f, actor.UserID)
 			if err != nil {
 				return ChatMessage{}, err
 			}
 			if tag.RowsAffected() != 1 {
-				return ChatMessage{}, ErrImage
+				if len(files) == 1 && in.FileID != nil {
+					return ChatMessage{}, ErrImage
+				}
+				return ChatMessage{}, ErrAttachment
 			}
+		}
+		var first *uuid.UUID
+		if len(files) > 0 {
+			first = &files[0]
 		}
 		if _, err := q.Exec(ctx, `
 			INSERT INTO messages (id, conversation_id, sender_type, sender_user_id, body, file_id, created_at)
-			VALUES ($1, $2, 'user', $3, $4, $5, $6)`, msgID, id, actor.UserID, bodyPtr, in.FileID, s.now()); err != nil {
+			VALUES ($1, $2, 'user', $3, $4, $5, $6)`, msgID, id, actor.UserID, bodyPtr, first, s.now()); err != nil {
 			return ChatMessage{}, err
+		}
+		for i, f := range files {
+			if _, err := q.Exec(ctx, `
+				INSERT INTO message_attachments (message_id, file_id, position) VALUES ($1, $2, $3)`, msgID, f, i); err != nil {
+				return ChatMessage{}, err
+			}
 		}
 		return s.deliver(ctx, q, actor.TenantID, c, msgID, userViewer(actor.UserID))
 	})
@@ -763,6 +855,11 @@ func (s *Service) deliver(ctx context.Context, q database.Querier, tenantID uuid
 	}
 
 	preview := "📷 Foto"
+	if len(mine.Attachments) > 1 {
+		preview = fmt.Sprintf("📷 %d adjuntos", len(mine.Attachments))
+	} else if len(mine.Attachments) == 1 && mine.Attachments[0].Kind == "video" {
+		preview = "🎥 Video"
+	}
 	if row.Body != nil {
 		preview = *row.Body
 	}

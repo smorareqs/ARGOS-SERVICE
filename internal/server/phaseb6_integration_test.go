@@ -59,6 +59,50 @@ func TestChatPhotoOnly(t *testing.T) {
 	}
 }
 
+// Fase 7 §4.6: varias fotos y un video en un mensaje, en orden, con URL firmada.
+func TestChatAttachments(t *testing.T) {
+	e := setup(t)
+	o := e.ops()
+	dm := o.do(http.MethodPost, "/api/v1/chat/conversations", o.cleaner, map[string]any{"user_ids": []string{o.ids["luis@garrent.gt"].String()}})
+	expect(t, dm, http.StatusCreated)
+	path := "/api/v1/chat/conversations/" + dm.body["id"].(string) + "/messages"
+
+	p1 := o.uploadTo("chat", o.cleaner, "photo", "image/jpeg", "uno.jpg")
+	p2 := o.uploadTo("chat", o.cleaner, "photo", "image/jpeg", "dos.jpg")
+	v := o.uploadTo("chat", o.cleaner, "video", "video/mp4", "cuarto.mp4")
+	sent := o.do(http.MethodPost, path, o.cleaner, map[string]any{"body": "Así quedó", "file_ids": []string{p1, v, p2}})
+	expect(t, sent, http.StatusCreated)
+	att, _ := sent.body["attachments"].([]any)
+	if len(att) != 3 || sent.body["file_url"] == nil {
+		t.Fatalf("adjuntos: %v", sent.body)
+	}
+	kinds := []string{}
+	for _, a := range att {
+		m := a.(map[string]any)
+		if m["url"] == "" || m["file_id"] == nil {
+			t.Fatalf("adjunto sin url: %v", m)
+		}
+		kinds = append(kinds, m["kind"].(string))
+	}
+	if strings.Join(kinds, ",") != "image,video,image" || att[0].(map[string]any)["file_id"] != p1 {
+		t.Fatalf("orden o tipo: %v", att)
+	}
+	// Ya usados, ajenos o de mas: 422.
+	expect(t, o.do(http.MethodPost, path, o.cleaner, map[string]any{"file_ids": []string{p1}}), http.StatusUnprocessableEntity)
+	ajena := o.uploadTo("chat", o.maint, "photo", "image/jpeg", "luis.jpg")
+	expect(t, o.do(http.MethodPost, path, o.cleaner, map[string]any{"file_ids": []string{ajena}}), http.StatusUnprocessableEntity)
+	many := make([]string, 11)
+	for i := range many {
+		many[i] = uuid.NewString()
+	}
+	expect(t, o.do(http.MethodPost, path, o.cleaner, map[string]any{"file_ids": many}), http.StatusUnprocessableEntity)
+
+	msgs := items(o.do(http.MethodGet, path, o.maint, nil))
+	if len(msgs) != 1 || len(msgs[0]["attachments"].([]any)) != 3 {
+		t.Fatalf("lo que ve Luis: %v", msgs)
+	}
+}
+
 func TestChatInternalAndGuest(t *testing.T) {
 	e := setup(t)
 	o := e.ops()
