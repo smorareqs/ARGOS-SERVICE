@@ -29,6 +29,7 @@ const (
 	TypeTaskValidated     = "task_validated"
 	TypeTaskReturned      = "task_returned"
 	TypeTaskCancelled     = "task_cancelled"
+	TypeTaskReady         = "task_ready"
 	TypeDiscrepancyOpen   = "discrepancy_open"
 	TypeRestockRequested  = "restock_requested"
 	TypeTicketCreated     = "ticket_created"
@@ -168,6 +169,7 @@ var Labels = map[string]string{
 	TypeTaskValidated:     "Mis tareas validadas",
 	TypeTaskReturned:      "Mis tareas devueltas",
 	TypeTaskCancelled:     "Mis tareas canceladas",
+	TypeTaskReady:         "Limpiezas listas para empezar",
 	TypeDiscrepancyOpen:   "Diferencias de inventario",
 	TypeRestockRequested:  "Solicitudes de reposición",
 	TypeTicketCreated:     "Incidencias nuevas",

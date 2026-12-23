@@ -42,6 +42,14 @@ type taskDetailOutput struct {
 	Body tasks.TaskDetail
 }
 
+type taskQueueInput struct {
+	Date string `query:"date" format:"date" doc:"Por defecto hoy (hora de la empresa)."`
+}
+
+type taskQueueOutput struct {
+	Body tasks.TaskQueue
+}
+
 type taskPath struct {
 	TaskID uuid.UUID `path:"task_id" format:"uuid"`
 }
@@ -250,6 +258,32 @@ func registerTasks(v1 huma.API, svc *tasks.Service, guard *api.Guard) {
 	}))
 
 	registerTaskTeams(grp, svc, guard)
+
+	// Cola del dia por orden de salida (fase07.md §4.5).
+	huma.Register(grp, huma.Operation{
+		OperationID: "get-task-queue", Method: http.MethodGet, Path: "/tasks/queue", Summary: "Cola de limpiezas del dia",
+		Description: "waiting: el huesped sigue en casa o falta marcarla lista; ready: por orden de salida; in_progress y done.",
+		Middlewares: read, Errors: []int{http.StatusUnprocessableEntity},
+	}, authed(func(ctx context.Context, p auth.Principal, in *taskQueueInput) (*taskQueueOutput, error) {
+		out, err := svc.Queue(ctx, p.Actor(), in.Date)
+		return &taskQueueOutput{Body: out}, err
+	}))
+	huma.Register(grp, huma.Operation{
+		OperationID: "take-next-task", Method: http.MethodPost, Path: "/tasks/queue/next", Summary: "Tomar la siguiente",
+		Description: "Asigna a quien llama la limpieza lista mas antigua sin responsable de sus propiedades. 404 si no hay.",
+		Middlewares: execute, Errors: []int{http.StatusNotFound},
+	}, authed(func(ctx context.Context, p auth.Principal, _ *struct{}) (*taskOutput, error) {
+		out, err := svc.TakeNext(ctx, p.Actor())
+		return &taskOutput{Body: out}, err
+	}))
+	huma.Register(grp, huma.Operation{
+		OperationID: "mark-task-ready", Method: http.MethodPost, Path: "/tasks/{task_id}/ready", Summary: "Marcar lista",
+		Description: "Para tareas sin reserva (las de salida se ponen listas al marcar la salida). tasks.assign o su equipo.",
+		Middlewares: read, Errors: []int{http.StatusNotFound, http.StatusForbidden, http.StatusUnprocessableEntity},
+	}, authed(func(ctx context.Context, p auth.Principal, in *taskPath) (*taskOutput, error) {
+		out, err := svc.MarkReady(ctx, p.Actor(), in.TaskID)
+		return &taskOutput{Body: out}, err
+	}))
 
 	// Ejecucion (app).
 	huma.Register(grp, huma.Operation{

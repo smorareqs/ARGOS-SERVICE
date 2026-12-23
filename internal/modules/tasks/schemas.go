@@ -97,6 +97,8 @@ type TaskRead struct {
 	StartedAt       *time.Time             `db:"started_at" json:"started_at" nullable:"true"`
 	FinishedAt      *time.Time             `db:"finished_at" json:"finished_at" nullable:"true"`
 	ValidatedAt     *time.Time             `db:"validated_at" json:"validated_at" nullable:"true"`
+	ReadyAt         *time.Time             `db:"ready_at" json:"ready_at" nullable:"true" doc:"Desde cuando se puede hacer (el huesped salio o la marcaron lista)."`
+	DueAt           *time.Time             `db:"due_at" json:"due_at" nullable:"true" doc:"Cuando tiene que estar lista (siguiente entrada o fin del dia)."`
 	ReservationID   *uuid.UUID             `db:"reservation_id" json:"reservation_id" format:"uuid" nullable:"true"`
 	ReservationCode *string                `db:"reservation_code" json:"reservation_code" nullable:"true"`
 	TicketID        *uuid.UUID             `db:"maintenance_ticket_id" json:"ticket_id" format:"uuid" nullable:"true"`
