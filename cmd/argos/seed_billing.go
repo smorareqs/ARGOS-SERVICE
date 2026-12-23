@@ -14,7 +14,8 @@ import (
 // Facturacion de demostracion (fase 6): Garrent al dia en el plan Completo
 // con tres meses pagados; Costa Limpia en Operacion con la factura de este mes
 // vencida y un cobro rechazado, para ver el aviso de pago vencido. Solo la
-// primera vez (si la empresa ya tiene facturas, no toca nada).
+// primera vez (si la empresa ya tiene facturas, no toca nada). Mientras los
+// planes no tengan precio, las dos quedan activas y sin facturas.
 
 type demoBilling struct {
 	plan        string
@@ -47,10 +48,10 @@ func seedTenantBilling(ctx context.Context, q database.Querier, tenantID uuid.UU
 		return err
 	}
 	var subID, planID uuid.UUID
-	var price float64
+	var planPrice *float64
 	var planName string
 	if err := q.QueryRow(ctx, `SELECT id, price_monthly::float8, name FROM shared.plans WHERE key = $1`, d.plan).
-		Scan(&planID, &price, &planName); err != nil {
+		Scan(&planID, &planPrice, &planName); err != nil {
 		return err
 	}
 	now := time.Now().UTC()
@@ -65,6 +66,10 @@ func seedTenantBilling(ctx context.Context, q database.Querier, tenantID uuid.UU
 		RETURNING id`, tenantID, planID, start, start.AddDate(0, 1, 0)).Scan(&subID); err != nil {
 		return err
 	}
+	if planPrice == nil {
+		return nil
+	}
+	price := *planPrice
 	subtotal := float64(int64(price/1.12*100+0.5)) / 100
 	inv := demoInvoice{
 		tenantID: tenantID, subID: subID, planID: planID, plan: planName, subtotal: subtotal,

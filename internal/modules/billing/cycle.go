@@ -149,7 +149,9 @@ func (s *Service) step(ctx context.Context, q database.Querier, id uuid.UUID, st
 		if err := s.renew(ctx, q, sub, now); err != nil {
 			return err
 		}
-		st.Invoiced++
+		if sub.Price != nil {
+			st.Invoiced++
+		}
 	}
 	if d.Status == "" {
 		return nil
@@ -158,7 +160,8 @@ func (s *Service) step(ctx context.Context, q database.Querier, id uuid.UUID, st
 }
 
 // renew abre el periodo siguiente y emite su factura. Si el periodo vencio
-// hace mas de un ciclo (empresa reactivada tarde), arranca desde hoy.
+// hace mas de un ciclo (empresa reactivada tarde), arranca desde hoy. Un plan
+// sin precio definido abre el periodo sin factura.
 func (s *Service) renew(ctx context.Context, q database.Querier, sub SubscriptionRead, now time.Time) error {
 	start := sub.CurrentPeriodEnd
 	if sub.Status == StatusTrialing && sub.TrialEndsAt != nil {
@@ -173,8 +176,11 @@ func (s *Service) renew(ctx context.Context, q database.Querier, sub Subscriptio
 		WHERE id = $1`, sub.ID, start, end); err != nil {
 		return err
 	}
+	if sub.Price == nil {
+		return nil
+	}
 	sub.CurrentPeriodStart, sub.CurrentPeriodEnd = start, end
-	invID, err := s.issueInvoice(ctx, q, sub, start, end)
+	invID, err := s.issueInvoice(ctx, q, sub, *sub.Price, start, end)
 	if err != nil {
 		return err
 	}

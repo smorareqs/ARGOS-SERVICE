@@ -94,6 +94,7 @@ func (e *env) cycleAt(t time.Time) billing.CycleStats {
 func TestBillingLifecycle(t *testing.T) {
 	e := setup(t)
 	o := e.ops()
+	e.priced("completo", 2900, 29000)
 	now := time.Now()
 
 	res := o.do(http.MethodGet, "/api/v1/billing/subscription", o.admin, nil)
@@ -177,6 +178,92 @@ func TestBillingLifecycle(t *testing.T) {
 		t.Fatalf("volver: %v", s)
 	}
 	expect(t, o.do(http.MethodPost, "/api/v1/buildings", o.admin, map[string]any{"name": "Torre"}), http.StatusCreated)
+}
+
+// priced le pone precio a un plan durante la prueba (nacen sin definir).
+func (e *env) priced(key string, monthly, yearly float64) {
+	e.t.Helper()
+	set := func(m, y any) {
+		if _, err := testDB.Pool().Exec(context.Background(),
+			`UPDATE shared.plans SET price_monthly = $2, price_yearly = $3 WHERE key = $1`, key, m, y); err != nil {
+			e.t.Error(err)
+		}
+	}
+	set(monthly, yearly)
+	e.t.Cleanup(func() { set(nil, nil) })
+}
+
+// Sin precio definido no se cobra: la prueba termina sin factura, cambiar de
+// plan no pide pago y la empresa nunca queda en solo lectura.
+func TestPlansWithoutPrice(t *testing.T) {
+	e := setup(t)
+	o := e.ops()
+	platform, _ := e.session(platformEmail)
+	now := time.Now()
+
+	res := o.do(http.MethodGet, "/api/v1/billing/subscription", o.admin, nil)
+	expect(t, res, http.StatusOK)
+	if s := sub(res); s["price"] != nil || s["status"] != "trialing" {
+		t.Fatalf("empresa nueva: %v", s)
+	}
+	// Cambiar de plan en la prueba: no la corta ni emite factura.
+	trialEnd := sub(res)["trial_ends_at"]
+	changed := o.do(http.MethodPost, "/api/v1/billing/checkout", o.admin, map[string]any{"plan_key": "operacion", "cycle": "yearly"})
+	expect(t, changed, http.StatusOK)
+	s := changed.body["overview"].(map[string]any)["subscription"].(map[string]any)
+	if changed.body["status"] != "succeeded" || s["plan_key"] != "operacion" || s["status"] != "trialing" || s["trial_ends_at"] != trialEnd {
+		t.Fatalf("cambio sin precio: %v", changed.body)
+	}
+	expect(t, o.do(http.MethodPost, "/api/v1/billing/checkout", o.admin, map[string]any{}), http.StatusUnprocessableEntity)
+
+	// Pasan la prueba y un ano mas: activa, sin facturas ni avisos de cobro.
+	for _, at := range []time.Time{now.AddDate(0, 0, 15), now.AddDate(0, 2, 0), now.AddDate(1, 2, 0)} {
+		if st := e.cycleAt(at); st != (billing.CycleStats{}) {
+			t.Fatalf("ciclo sin precio en %s: %+v", at, st)
+		}
+	}
+	after := o.do(http.MethodGet, "/api/v1/billing/subscription", o.admin, nil)
+	if s := sub(after); s["status"] != "active" || s["read_only"] != false || s["open_invoice"] != nil {
+		t.Fatalf("después de la prueba: %v", s)
+	}
+	if inv := items(o.do(http.MethodGet, "/api/v1/billing/invoices", o.admin, nil)); len(inv) != 0 {
+		t.Fatalf("facturas sin precio: %v", inv)
+	}
+	if n := queuedEmails(t, "billing_notice"); n != 0 {
+		t.Fatalf("avisos de cobro sin precio: %d", n)
+	}
+
+	// Cancelada y de vuelta en un plan sin precio: opera al momento.
+	expect(t, o.do(http.MethodPost, "/api/v1/billing/cancel", o.admin, nil), http.StatusOK)
+	if st := e.cycleAt(now.AddDate(3, 0, 0)); st.Cancelled != 1 {
+		t.Fatalf("cancelada: %+v", st)
+	}
+	back := o.do(http.MethodPost, "/api/v1/billing/checkout", o.admin, map[string]any{"plan_key": "completo", "cycle": "monthly"})
+	expect(t, back, http.StatusOK)
+	if s := back.body["overview"].(map[string]any)["subscription"].(map[string]any); s["status"] != "active" || s["plan_key"] != "completo" {
+		t.Fatalf("volver: %v", s)
+	}
+
+	// La plataforma crea un plan sin precio, se lo pone y se lo quita.
+	created := o.do(http.MethodPost, "/api/v1/platform/plans", platform, map[string]any{
+		"key": "sin_precio", "name": "Sin precio", "limits": map[string]any{"features": []string{"reservations"}},
+	})
+	expect(t, created, http.StatusCreated)
+	if created.body["price_monthly"] != nil || created.body["price_yearly"] != nil {
+		t.Fatalf("plan sin precio: %v", created.body)
+	}
+	path := "/api/v1/platform/plans/" + created.body["id"].(string)
+	with := o.do(http.MethodPatch, path, platform, map[string]any{"price_monthly": 99.999, "price_yearly": 1000})
+	if num(with.body["price_monthly"]) != 100 || num(with.body["price_yearly"]) != 1000 {
+		t.Fatalf("con precio: %v", with.body)
+	}
+	kept := o.do(http.MethodPatch, path, platform, map[string]any{"name": "Otro nombre"})
+	if num(kept.body["price_monthly"]) != 100 {
+		t.Fatalf("el precio no se toca si no viene: %v", kept.body)
+	}
+	if gone := o.do(http.MethodPatch, path, platform, map[string]any{"remove_prices": true}); gone.status != http.StatusOK || gone.body["price_monthly"] != nil {
+		t.Fatalf("quitar precio: %d %v", gone.status, gone.body)
+	}
 }
 
 // Limites del plan, cambio de plan y administracion de la plataforma.
@@ -271,6 +358,7 @@ func TestPlansAndLimits(t *testing.T) {
 // Webhooks firmados e idempotentes.
 func TestBillingWebhook(t *testing.T) {
 	e := setup(t)
+	e.priced("completo", 2900, 29000)
 	o := e.ops()
 	e.cycleAt(time.Now().AddDate(0, 0, 15))
 	inv := items(o.do(http.MethodGet, "/api/v1/billing/invoices", o.admin, nil))[0]

@@ -31,13 +31,13 @@ type CheckoutResult struct {
 }
 
 // issueInvoice emite la factura del periodo de la suscripcion.
-func (s *Service) issueInvoice(ctx context.Context, q database.Querier, sub SubscriptionRead, start, end time.Time) (uuid.UUID, error) {
+func (s *Service) issueInvoice(ctx context.Context, q database.Querier, sub SubscriptionRead, price float64, start, end time.Time) (uuid.UUID, error) {
 	var seq int64
 	if err := q.QueryRow(ctx, `SELECT nextval('shared.invoice_number_seq')`).Scan(&seq); err != nil {
 		return uuid.Nil, err
 	}
 	number := fmt.Sprintf("ARG-%d-%06d", start.Year(), seq)
-	subtotal, tax := split(sub.Price)
+	subtotal, tax := split(price)
 	desc := fmt.Sprintf("Plan %s · %s · %s al %s", sub.PlanName, cycleLabel(sub.Cycle), shortDate(start), shortDate(end.Add(-time.Second)))
 	var id uuid.UUID
 	err := q.QueryRow(ctx, `
@@ -68,8 +68,12 @@ func (s *Service) Checkout(ctx context.Context, actor authz.Actor, in CheckoutIn
 		if err != nil {
 			return CheckoutResult{}, err
 		}
-		if sub, err = s.changePlan(ctx, q, actor, sub, in); err != nil {
+		sub, changed, err := s.changePlan(ctx, q, actor, sub, in)
+		if err != nil {
 			return CheckoutResult{}, err
+		}
+		if sub.OpenInvoice == nil && changed {
+			return CheckoutResult{Status: ChargeSucceeded, Message: "Listo: tu plan ahora es " + sub.PlanName + "."}, nil
 		}
 		if sub.OpenInvoice == nil {
 			return CheckoutResult{}, ErrNothingToPay
@@ -85,42 +89,73 @@ func (s *Service) Checkout(ctx context.Context, actor authz.Actor, in CheckoutIn
 }
 
 // changePlan aplica un cambio de plan o de ciclo: anula lo pendiente, abre un
-// periodo nuevo desde hoy y emite su factura. Verifica que el uso quepa en el
-// plan nuevo y apaga las banderas que ese plan no incluye.
-func (s *Service) changePlan(ctx context.Context, q database.Querier, actor authz.Actor, sub SubscriptionRead, in CheckoutInput) (SubscriptionRead, error) {
+// periodo nuevo desde hoy y emite su factura (si el plan tiene precio). Verifica
+// que el uso quepa en el plan nuevo y apaga las banderas que ese plan no incluye.
+func (s *Service) changePlan(ctx context.Context, q database.Querier, actor authz.Actor, sub SubscriptionRead, in CheckoutInput) (SubscriptionRead, bool, error) {
 	planKey, cycle, changed := target(sub, in)
 	if !changed {
-		return sub, nil
+		return sub, false, nil
 	}
 	plan, off, err := s.admit(ctx, q, sub, planKey)
 	if err != nil {
-		return sub, err
+		return sub, false, err
 	}
 	now := s.now()
 	if _, err := q.Exec(ctx, `UPDATE shared.invoices SET status = 'void', updated_at = now()
 		WHERE subscription_id = $1 AND status = 'open'`, sub.ID); err != nil {
-		return sub, err
+		return sub, false, err
 	}
-	if _, err := q.Exec(ctx, `
-		UPDATE shared.subscriptions SET plan_id = $2, cycle = $3, current_period_start = $4, current_period_end = $5,
-		       trial_ends_at = NULL, cancel_at_period_end = false, updated_at = now()
-		WHERE id = $1`, sub.ID, plan.ID, cycle, now, addCycle(now, cycle)); err != nil {
-		return sub, err
+	if price := plan.priceIn(cycle); price != nil {
+		err = s.switchPaid(ctx, q, sub, plan, cycle, *price, now)
+	} else {
+		err = switchUnpriced(ctx, q, sub, plan, cycle, now)
 	}
-	updated, err := subscriptionOf(ctx, q, sub.TenantID)
 	if err != nil {
-		return sub, err
-	}
-	if _, err := s.issueInvoice(ctx, q, updated, now, addCycle(now, cycle)); err != nil {
-		return sub, err
+		return sub, false, err
 	}
 	if err := audit.RecordPlatform(ctx, q, audit.PlatformEntry{
 		Actor: &actor.UserID, TenantID: &sub.TenantID, Action: "billing.plan_changed", Entity: "subscription", EntityID: &sub.ID,
 		Metadata: map[string]any{"from": sub.PlanKey, "to": plan.Key, "cycle": cycle, "features_off": off},
 	}); err != nil {
-		return sub, err
+		return sub, false, err
 	}
-	return subscriptionOf(ctx, q, sub.TenantID)
+	sub, err = subscriptionOf(ctx, q, sub.TenantID)
+	return sub, true, err
+}
+
+// switchPaid abre un periodo del plan nuevo desde hoy y emite su factura.
+func (s *Service) switchPaid(ctx context.Context, q database.Querier, sub SubscriptionRead, plan Plan, cycle string, price float64, now time.Time) error {
+	end := addCycle(now, cycle)
+	if _, err := q.Exec(ctx, `
+		UPDATE shared.subscriptions SET plan_id = $2, cycle = $3, current_period_start = $4, current_period_end = $5,
+		       trial_ends_at = NULL, cancel_at_period_end = false, updated_at = now()
+		WHERE id = $1`, sub.ID, plan.ID, cycle, now, end); err != nil {
+		return err
+	}
+	updated, err := subscriptionOf(ctx, q, sub.TenantID)
+	if err != nil {
+		return err
+	}
+	_, err = s.issueInvoice(ctx, q, updated, price, now, end)
+	return err
+}
+
+// switchUnpriced pasa a un plan sin precio definido: no hay nada que cobrar,
+// asi que la prueba sigue su curso y lo demas queda activo.
+func switchUnpriced(ctx context.Context, q database.Querier, sub SubscriptionRead, plan Plan, cycle string, now time.Time) error {
+	start, end, status := sub.CurrentPeriodStart, sub.CurrentPeriodEnd, StatusActive
+	switch sub.Status {
+	case StatusTrialing:
+		status = StatusTrialing
+	case StatusCancelled:
+		start, end = now, addCycle(now, cycle)
+	}
+	_, err := q.Exec(ctx, `
+		UPDATE shared.subscriptions SET plan_id = $2, cycle = $3, current_period_start = $4, current_period_end = $5,
+		       status_changed_at = CASE WHEN status = $6 THEN status_changed_at ELSE now() END, status = $6,
+		       cancel_at_period_end = false, updated_at = now()
+		WHERE id = $1`, sub.ID, plan.ID, cycle, start, end, status)
+	return err
 }
 
 // target es el plan y el ciclo pedidos, y si cambian algo (una suscripcion
