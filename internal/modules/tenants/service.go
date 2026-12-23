@@ -12,6 +12,7 @@ import (
 
 	"github.com/smorareqs/argos-service/internal/core/database"
 	"github.com/smorareqs/argos-service/internal/core/migrate"
+	"github.com/smorareqs/argos-service/internal/core/sound"
 	"github.com/smorareqs/argos-service/internal/core/storage"
 	"github.com/smorareqs/argos-service/internal/modules/audit"
 	"github.com/smorareqs/argos-service/internal/modules/auth"
@@ -39,7 +40,12 @@ type Service struct {
 	auth       *auth.Service
 	storage    *storage.Service
 	billing    Billing
+	onChange   authz.SessionNotifier
 }
+
+// OnSessionChange engancha el aviso a las personas de la empresa cuando cambia
+// su configuracion.
+func (s *Service) OnSessionChange(n authz.SessionNotifier) { s.onChange = n }
 
 // Billing es lo que el alta y las banderas necesitan de facturacion (fase 6):
 // la suscripcion de prueba de una empresa nueva y que las banderas quepan en
@@ -360,7 +366,12 @@ func (s *Service) Settings(ctx context.Context, id uuid.UUID) (SettingsRead, err
 
 // UpdateSettings guarda los cambios de la empresa. El logo llega como archivo
 // ya subido (module tenant, kind logo); el anterior queda para borrarse.
-func (s *Service) UpdateSettings(ctx context.Context, actor uuid.UUID, id uuid.UUID, in SettingsUpdate) (SettingsRead, error) {
+func (s *Service) UpdateSettings(ctx context.Context, actor authz.Actor, id uuid.UUID, in SettingsUpdate) (SettingsRead, error) {
+	for _, p := range in.requires() {
+		if !actor.Permissions[p] {
+			return SettingsRead{}, ErrSettingDenied
+		}
+	}
 	t, err := database.InTxValue(ctx, s.db, func(q database.Querier) (Tenant, error) {
 		repo := NewRepository(q)
 		current, err := repo.GetForUpdate(ctx, id)
@@ -385,10 +396,20 @@ func (s *Service) UpdateSettings(ctx context.Context, actor uuid.UUID, id uuid.U
 		before.LogoURL, after.LogoURL = nil, nil
 		before.WordmarkURL, after.WordmarkURL = nil, nil
 		if err := audit.Record(ctx, q, audit.Entry{
-			Actor: &actor, Action: "tenant.settings_updated", Entity: "tenant", EntityID: &id,
+			Actor: &actor.UserID, Action: "tenant.settings_updated", Entity: "tenant", EntityID: &id,
 			Before: before, After: after,
 		}); err != nil {
 			return Tenant{}, err
+		}
+		// Colores, logo y sonido se ven al momento en las apps abiertas.
+		if s.onChange != nil {
+			users, err := repo.ActiveUsers(ctx, id)
+			if err != nil {
+				return Tenant{}, err
+			}
+			if err := s.onChange(ctx, q, id, users); err != nil {
+				return Tenant{}, err
+			}
 		}
 		return next, nil
 	})
@@ -481,6 +502,9 @@ func applySettings(t Tenant, in SettingsUpdate) (Tenant, error) {
 	if err := applyBrand(settings, in); err != nil {
 		return Tenant{}, err
 	}
+	if err := applySound(settings, in); err != nil {
+		return Tenant{}, err
+	}
 	t.Settings = settings
 	return t, nil
 }
@@ -498,6 +522,20 @@ func applyBrand(settings map[string]any, in SettingsUpdate) error {
 		}
 	case in.RemoveBrand:
 		delete(settings, settingBrand)
+	}
+	return nil
+}
+
+// applySound guarda el sonido de los avisos y si cada persona puede cambiarlo.
+func applySound(settings map[string]any, in SettingsUpdate) error {
+	if in.NotificationSound != nil {
+		if !sound.Valid(*in.NotificationSound) {
+			return sound.ErrInvalid.WithField("body.notification_sound")
+		}
+		settings[settingSound] = *in.NotificationSound
+	}
+	if in.PersonalSound != nil {
+		settings[settingPersonalSound] = *in.PersonalSound
 	}
 	return nil
 }
@@ -599,6 +637,7 @@ func (s *Service) settingsRead(ctx context.Context, t Tenant) SettingsRead {
 		Name: t.Name, LegalName: str("legal_name", ""), NIT: str("nit", ""),
 		LogoURL:     s.storage.LogoURL(ctx, t.ID, t.LogoKey),
 		WordmarkURL: s.storage.LogoURL(ctx, t.ID, t.wordmarkKey()), Brand: t.brand(),
+		NotificationSound: str(settingSound, sound.Default), PersonalSound: t.Settings[settingPersonalSound] == true,
 		Timezone: t.Timezone, Currency: strings.TrimSpace(t.Currency),
 		CheckinTime: str("checkin_time", defaultCheckin), CheckoutTime: str("checkout_time", defaultCheckout),
 		CheckoutAlarmMinutes: num("checkout_alarm_minutes", defaultAlarm), LateGraceMinutes: num("late_grace_minutes", defaultGrace),

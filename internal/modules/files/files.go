@@ -48,9 +48,9 @@ var imageTypes = []string{"image/png", "image/jpeg", "image/webp"}
 // Rules por "module/kind".
 var Rules = map[string]Rule{
 	// Logo de la empresa (W-O1): lo ve cualquier miembro.
-	"tenant/logo": {Upload: authz.TenantSettings, Types: imageTypes, MaxBytes: 2 << 20},
+	"tenant/logo": {Upload: authz.SettingsAppearance, Types: imageTypes, MaxBytes: 2 << 20},
 	// Logo horizontal para la barra superior.
-	"tenant/wordmark": {Upload: authz.TenantSettings, Types: imageTypes, MaxBytes: 2 << 20},
+	"tenant/wordmark": {Upload: authz.SettingsAppearance, Types: imageTypes, MaxBytes: 2 << 20},
 	// Foto de portada de una propiedad (W-C2, app B1).
 	"properties/cover": {
 		Upload: authz.PropertiesManage, Read: []authz.Permission{authz.PropertiesRead}, Types: imageTypes, MaxBytes: 5 << 20,
@@ -117,6 +117,11 @@ var Rules = map[string]Rule{
 		Upload: authz.HRRequestsOwn, OrUpload: []authz.Permission{authz.HRRequestsManage},
 		Read:  []authz.Permission{authz.HRRequestsTeam, authz.HRRequestsManage},
 		Types: append([]string{"application/pdf"}, imageTypes...), MaxBytes: 10 << 20, Private: true,
+	},
+	// Factura de una compra de inventario (blancos y demas): foto o PDF.
+	"inventory/invoice": {
+		Upload: authz.InventoryCosts, Read: []authz.Permission{authz.InventoryCosts},
+		Types: append([]string{"application/pdf"}, imageTypes...), MaxBytes: 15 << 20,
 	},
 	// Foto opcional al marcar entrada o salida (fase 5, Persona B, app B15).
 	// La ve quien administra la asistencia y la propia persona (su historial).

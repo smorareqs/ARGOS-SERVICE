@@ -54,6 +54,7 @@ const selectRecord = `SELECT l.id, l.actor_user_id, u.full_name AS actor_name, u
          WHEN 'property' THEN (SELECT x.code FROM properties x WHERE x.id = l.entity_id)
          WHEN 'building' THEN (SELECT x.name FROM buildings x WHERE x.id = l.entity_id)
          WHEN 'checklist_template' THEN (SELECT x.name FROM checklist_templates x WHERE x.id = l.entity_id)
+         WHEN 'task_template' THEN (SELECT x.name FROM task_templates x WHERE x.id = l.entity_id)
          WHEN 'employee' THEN (SELECT eu.full_name FROM employees x JOIN shared.users eu ON eu.id = x.user_id
                                WHERE x.id = l.entity_id)
          WHEN 'user' THEN (SELECT x.full_name FROM shared.users x WHERE x.id = l.entity_id)

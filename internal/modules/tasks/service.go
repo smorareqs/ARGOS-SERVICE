@@ -47,6 +47,10 @@ const (
 	EventCancelled = "task.cancelled"
 	// EventLate: el trabajo de retrasos la marco. Destinatarios: quienes asignan.
 	EventLate = "task.late"
+	// EventTeam: cambiaron los subempleados. Destinatarios: HelpersChanged y HelpersRemoved.
+	EventTeam = "task.team"
+	// EventPartDone: un subempleado (Helper) termino su parte. Destinatario: el encargado.
+	EventPartDone = "task.part_done"
 )
 
 // TaskEvent es el Data de los eventos de tareas.
@@ -56,6 +60,11 @@ type TaskEvent struct {
 	PreviousAssignee *uuid.UUID
 	// Note es el motivo (devuelta, cancelada, reprogramada).
 	Note *string
+	// HelpersChanged entraron al equipo o cambiaron de area; HelpersRemoved salieron.
+	HelpersChanged []TaskHelper
+	HelpersRemoved []uuid.UUID
+	// Helper es quien termino su parte (EventPartDone).
+	Helper *TaskHelper
 }
 
 // JobMarkLate es el trabajo que marca las tareas retrasadas (cada 5 min).
@@ -85,10 +94,21 @@ var (
 	ErrNothingToChange  = apperr.New(apperr.KindValidation, "Indica la nueva fecha, horario o persona.")
 	ErrTransition       = apperr.New(apperr.KindValidation, "La tarea no está en un estado que permita esto.")
 	ErrNotYourTask      = apperr.New(apperr.KindPermissionDenied, "Esta tarea está asignada a otra persona.")
+	ErrNotYourArea      = apperr.New(apperr.KindPermissionDenied, "Ese punto es del área de otra persona.")
+	ErrNotHelper        = apperr.New(apperr.KindPermissionDenied, "No eres parte del equipo de esta tarea.")
+	ErrLeadRequired     = apperr.New(apperr.KindValidation, "Elige primero al encargado general.")
+	ErrHelperRepeated   = apperr.New(apperr.KindValidation, "Esa persona ya está en la tarea.")
+	ErrInvalidItem      = apperr.New(apperr.KindValidation, "Cada punto necesita área y texto.")
+	ErrChecklistStarted = apperr.New(apperr.KindValidation, "La tarea ya empezó: su checklist no se puede cambiar.")
+	ErrTemplateNotFound = apperr.New(apperr.KindNotFound, "La plantilla no existe.")
+	ErrTemplateName     = apperr.New(apperr.KindValidation, "Escribe el nombre de la plantilla.")
+	ErrTemplateTaken    = apperr.New(apperr.KindValidation, "Ya hay una plantilla con ese nombre.")
+	ErrTemplatePeople   = apperr.New(apperr.KindValidation, "Alguien del equipo ya no puede atender tareas. Quítalo de la plantilla.")
 	ErrChecklistPending = apperr.New(apperr.KindValidation, "Faltan puntos del checklist por marcar.")
 	ErrPhotosMissing    = apperr.New(apperr.KindValidation, "Faltan fotos obligatorias del checklist.")
 	ErrCustodyMissing   = apperr.New(apperr.KindValidation, "Indica qué devuelves, qué usaste y qué te quedas de cada artículo en custodia.")
 	ErrCustodyUnknown   = apperr.New(apperr.KindValidation, "Ese artículo no está en tu custodia.")
+	ErrCustodySoiled    = apperr.New(apperr.KindValidation, "Lo sucio no puede pasar de lo que devuelves, y solo aplica a lo que se lava.")
 	ErrCustodyConsumed  = apperr.New(apperr.KindValidation, "Los blancos y las llaves no se consumen: indica cuántos devuelves o te quedas.")
 	ErrCustodyTooMuch   = apperr.New(apperr.KindValidation, "Declaras más de lo que tienes en custodia.")
 )

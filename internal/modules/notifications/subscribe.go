@@ -33,6 +33,8 @@ func (s *Service) Subscribe(bus *events.Bus) {
 	on(tasks.EventReturned, s.onTask)
 	on(tasks.EventCancelled, s.onTask)
 	on(tasks.EventLate, s.onTask)
+	on(tasks.EventTeam, s.onTask)
+	on(tasks.EventPartDone, s.onTask)
 	// Inventario.
 	on(inventory.EventDiscrepancyOpened, s.onDiscrepancy)
 	on(inventory.EventRestockRequested, s.onRestock)
@@ -104,6 +106,14 @@ func (s *Service) onTask(ctx context.Context, q database.Querier, e events.Event
 		note = ": " + strings.TrimSpace(*ev.Note)
 	}
 	label := taskLabel(t.Type)
+	if t.Title != nil {
+		label = *t.Title
+	}
+	// Todo el equipo: el encargado y los subempleados.
+	crew := one(t.AssigneeID)
+	for _, h := range t.Helpers {
+		crew = append(crew, h.UserID)
+	}
 	var notices []Notice
 	switch e.Type {
 	case tasks.EventAssigned:
@@ -122,9 +132,46 @@ func (s *Service) onTask(ctx context.Context, q database.Querier, e events.Event
 			p.Channels = []string{ChannelPush}
 			notices = append(notices, p)
 		}
+	case tasks.EventTeam:
+		for _, h := range ev.HelpersChanged {
+			n := base
+			n.Recipients, n.Type = []uuid.UUID{h.UserID}, TypeTaskAssigned
+			n.Title = "Eres parte de un equipo: " + strings.ToLower(label)
+			n.Body = where + " · " + when
+			if len(h.Areas) > 0 {
+				n.Body += " · te toca " + strings.Join(h.Areas, ", ")
+			}
+			if t.AssigneeName != nil {
+				n.Body += " · encargado: " + *t.AssigneeName
+			}
+			n.Channels = []string{ChannelPush, ChannelEmail}
+			notices = append(notices, n)
+		}
+		if len(ev.HelpersRemoved) > 0 {
+			n := base
+			n.Recipients, n.Type = ev.HelpersRemoved, TypeTaskAssigned
+			n.Title = "Ya no estás en una tarea"
+			n.Body = label + " en " + where + " ya no está en tu agenda"
+			n.AppRoute, n.Route = "/home/today", "/itinerario"
+			n.Channels = []string{ChannelPush}
+			notices = append(notices, n)
+		}
+	case tasks.EventPartDone:
+		if ev.Helper == nil {
+			break
+		}
+		n := base
+		n.Recipients, n.Type = one(t.AssigneeID), TypeTaskCompleted
+		n.Title = ev.Helper.Name + " terminó su parte"
+		n.Body = where
+		if len(ev.Helper.Areas) > 0 {
+			n.Body += " · " + strings.Join(ev.Helper.Areas, ", ")
+		}
+		n.Channels = []string{ChannelPush, ChannelInApp}
+		notices = append(notices, n)
 	case tasks.EventRescheduled:
 		n := base
-		n.Recipients, n.Type = one(t.AssigneeID), TypeTaskRescheduled
+		n.Recipients, n.Type = crew, TypeTaskRescheduled
 		n.Title = "Cambió tu tarea"
 		n.Body = label + " en " + where + " ahora es el " + when + note
 		n.Channels = []string{ChannelPush, ChannelEmail}
@@ -149,21 +196,21 @@ func (s *Service) onTask(ctx context.Context, q database.Querier, e events.Event
 		notices = append(notices, n)
 	case tasks.EventValidated:
 		n := base
-		n.Recipients, n.Type = one(t.AssigneeID), TypeTaskValidated
+		n.Recipients, n.Type = crew, TypeTaskValidated
 		n.Title = "Tu " + strings.ToLower(label) + " fue validada"
 		n.Body = where + note
 		n.Channels = []string{ChannelPush}
 		notices = append(notices, n)
 	case tasks.EventReturned:
 		n := base
-		n.Recipients, n.Type = one(t.AssigneeID), TypeTaskReturned
+		n.Recipients, n.Type = crew, TypeTaskReturned
 		n.Title = "Devolvieron tu tarea para corregir"
 		n.Body = where + note
 		n.Channels = []string{ChannelPush}
 		notices = append(notices, n)
 	case tasks.EventCancelled:
 		n := base
-		n.Recipients, n.Type = one(t.AssigneeID), TypeTaskCancelled
+		n.Recipients, n.Type = crew, TypeTaskCancelled
 		n.Title = "Se canceló una tarea"
 		n.Body = label + " en " + where + " del " + humanDate(t.Date) + note
 		n.Channels = []string{ChannelPush}

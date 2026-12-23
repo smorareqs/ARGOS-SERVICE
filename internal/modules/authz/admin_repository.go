@@ -36,7 +36,7 @@ type MemberRow struct {
 	PropertiesCount int `db:"properties_count"`
 }
 
-const roleColumns = `r.id, r.tenant_id, r.key, r.name, r.description, r.is_system, r.scoped, r.permissions_version,
+const roleColumns = `r.id, r.tenant_id, r.key, r.name, r.description, r.is_system, r.scoped, r.base_permissions, r.permissions_version,
        r.created_at, r.updated_at`
 
 const selectRoleSummary = `SELECT ` + roleColumns + `,

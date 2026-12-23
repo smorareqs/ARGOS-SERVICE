@@ -20,10 +20,14 @@ import (
 )
 
 const selectTask = `
-	SELECT t.id, t.number, t.kind, t.status, t.priority, t.property_id, p.code AS property_code, p.name AS property_name,
+	SELECT t.id, t.number, t.kind, t.title, t.status, t.priority, t.property_id, p.code AS property_code, p.name AS property_name,
 	       coalesce(p.address, b.address) AS property_address,
 	       coalesce(p.lat, b.lat)::float8 AS lat, coalesce(p.lng, b.lng)::float8 AS lng,
 	       p.building_id, b.name AS building_name, t.assigned_to AS assignee_id, u.full_name AS assignee_name,
+	       coalesce((SELECT json_agg(json_build_object('user_id', h.user_id, 'name', hu.full_name, 'areas', h.areas,
+	                                                   'done_at', h.done_at) ORDER BY h.position)
+	                 FROM task_helpers h JOIN shared.users hu ON hu.id = h.user_id
+	                 WHERE h.task_id = t.id), '[]'::json) AS helpers,
 	       to_char(t.scheduled_date, 'YYYY-MM-DD') AS date,
 	       coalesce(to_char(t.window_start, 'HH24:MI'), '08:00') AS start,
 	       coalesce(to_char(t.window_end, 'HH24:MI'), '17:00') AS "end",
@@ -55,8 +59,9 @@ const selectTask = `
 	LEFT JOIN shared.users u ON u.id = t.assigned_to
 	LEFT JOIN reservations r ON r.id = t.reservation_id`
 
-// taskScope: tareas de sus propiedades o asignadas a el ($1 todas, $2 ids, $3 el actor).
-const taskScope = `($1::bool OR t.property_id = ANY($2::uuid[]) OR t.assigned_to = $3)`
+// taskScope: tareas de sus propiedades, asignadas a el o en las que ayuda ($1 todas, $2 ids, $3 el actor).
+const taskScope = `($1::bool OR t.property_id = ANY($2::uuid[]) OR t.assigned_to = $3
+	OR EXISTS (SELECT 1 FROM task_helpers th WHERE th.task_id = t.id AND th.user_id = $3))`
 
 // List devuelve las tareas del alcance por dia y hora.
 func (s *Service) List(ctx context.Context, actor authz.Actor, f Filter) ([]TaskRead, *string, error) {
@@ -104,7 +109,8 @@ func (s *Service) List(ctx context.Context, actor authz.Actor, f Filter) ([]Task
 			  AND ($4::date IS NULL OR t.scheduled_date >= $4)
 			  AND ($5::date IS NULL OR t.scheduled_date <= $5)
 			  AND ($6::uuid IS NULL OR t.property_id = $6)
-			  AND ($7::uuid IS NULL OR t.assigned_to = $7)
+			  AND ($7::uuid IS NULL OR t.assigned_to = $7
+			       OR EXISTS (SELECT 1 FROM task_helpers th WHERE th.task_id = t.id AND th.user_id = $7))
 			  AND (coalesce(cardinality($8::text[]), 0) = 0 OR t.status = ANY($8::text[]))
 			  AND ($9::timestamptz IS NULL OR t.updated_at > $9)
 			  AND ($9::timestamptz IS NOT NULL OR coalesce(cardinality($8::text[]), 0) > 0 OR t.status <> 'cancelled')
@@ -157,12 +163,13 @@ func (s *Service) detail(ctx context.Context, q database.Querier, actor authz.Ac
 	d := TaskDetail{TaskRead: t}
 	rows, err := q.Query(ctx, `
 		SELECT ci.id, ci.section, ci.position, ci.text, ci.requires_photo, ci.requires_before_after, ci.is_done,
-		       ci.done_at, ci.notes,
+		       ci.done_at, ci.notes, du.full_name AS done_by_name,
 		       coalesce((SELECT json_agg(json_build_object('file_id', f.id, 'kind', f.kind, 'created_at', f.created_at)
 		                                 ORDER BY f.created_at)
 		                 FROM files f WHERE f.entity_type = 'task_checklist_item' AND f.entity_id = ci.id
 		                   AND f.module = 'tasks' AND f.status = 'ready' AND f.deleted_at IS NULL), '[]'::json) AS photos
-		FROM task_checklist_items ci WHERE ci.task_id = $1 ORDER BY ci.position`, t.ID)
+		FROM task_checklist_items ci LEFT JOIN shared.users du ON du.id = ci.done_by
+		WHERE ci.task_id = $1 ORDER BY ci.position`, t.ID)
 	if err != nil {
 		return d, err
 	}
@@ -209,10 +216,13 @@ func (s *Service) detail(ctx context.Context, q database.Querier, actor authz.Ac
 	d.Custody = make([]TaskCustodyLine, 0, len(custody))
 	for _, c := range custody {
 		d.Custody = append(d.Custody, TaskCustodyLine{ItemID: c.ItemID, Name: c.Name, Unit: c.Unit, Category: c.Category,
-			Returnable: c.Returnable, Quantity: c.Quantity})
+			Returnable: c.Returnable, Washable: c.Washable, Quantity: c.Quantity})
 	}
-	d.CanExecute = actor.Permissions[authz.TasksExecute] &&
-		(t.AssigneeID == nil || *t.AssigneeID == actor.UserID || actor.Permissions[authz.TasksAssign])
+	d.CanExecute = actor.Permissions[authz.TasksExecute] && worker(actor, t) == nil
+	d.CanClose = actor.Permissions[authz.TasksExecute] && executor(actor, t) == nil
+	if _, ok := t.helper(actor.UserID); ok {
+		d.MyHelperID = &actor.UserID
+	}
 	d.CanManage = manager(actor)
 	return d, nil
 }
@@ -276,6 +286,9 @@ func (s *Service) withTimeline(ctx context.Context, q database.Querier, list []T
 		if list[i].Checklist == nil {
 			list[i].Checklist = []TaskChecklistSection{}
 		}
+		if list[i].Helpers == nil {
+			list[i].Helpers = []TaskHelper{}
+		}
 		if list[i].Consumption == nil {
 			list[i].Consumption = []TaskConsumption{}
 		}
@@ -318,6 +331,9 @@ func describe(typ string, data map[string]any) (string, *string) {
 		if str("source") == "reservation" {
 			return "Creada desde la reserva " + str("reservation_code"), detail
 		}
+		if str("source") == "template" {
+			return "Creada con la plantilla " + str("template"), detail
+		}
 		if str("source") == "ticket" {
 			return "Creada desde la incidencia #" + fmt.Sprint(data["ticket_number"]), detail
 		}
@@ -338,6 +354,15 @@ func describe(typ string, data map[string]any) (string, *string) {
 		return "Finalizada", detail
 	case "discrepancy":
 		return "Diferencia de custodia: " + str("summary"), detail
+	case "team":
+		return "Equipo: " + str("summary"), detail
+	case "part_done":
+		if a := str("areas"); a != "" {
+			return "Terminó su parte: " + a, detail
+		}
+		return "Terminó su parte", detail
+	case "checklist":
+		return "Se ajustó el checklist", detail
 	case "validated":
 		return "Validada", detail
 	case "returned":
@@ -440,6 +465,10 @@ type newTask struct {
 	TicketID      *uuid.UUID
 	By            *uuid.UUID
 	Source        map[string]any
+	Title         *string
+	Helpers       []TaskHelperInput
+	// Items es el checklist propio; nil copia el de la propiedad.
+	Items *[]TaskItemInput
 }
 
 // Create programa una tarea (web: TaskDraft).
@@ -467,11 +496,35 @@ func (s *Service) Create(ctx context.Context, actor authz.Actor, in TaskCreate) 
 		if !exists || !scope.Allows(in.PropertyID) {
 			return TaskRead{}, ErrUnknownProperty.WithField("body.property_id")
 		}
-		id, err := s.insert(ctx, q, actor.TenantID, newTask{
+		n := newTask{
 			Kind: in.Type, PropertyID: in.PropertyID, Date: in.Date, Start: in.Start, End: in.End,
 			AssigneeID: in.AssigneeID, Priority: priority, Notes: trimmed(in.Notes), ReservationID: in.ReservationID,
-			By: &actor.UserID,
-		})
+			By: &actor.UserID, Title: trimmed(in.Title), Items: in.Items,
+		}
+		if in.TemplateID != nil {
+			tpl, err := useTemplate(ctx, q, *in.TemplateID)
+			if err != nil {
+				return TaskRead{}, err
+			}
+			n.Source = map[string]any{"source": "template", "template": tpl.Name}
+			if n.Title == nil {
+				n.Title = &tpl.Name
+			}
+			if n.Items == nil && len(tpl.Items) > 0 {
+				n.Items = &tpl.Items
+			}
+		}
+		if n.Items != nil {
+			items, err := cleanItems(*n.Items)
+			if err != nil {
+				return TaskRead{}, err
+			}
+			n.Items = &items
+		}
+		if n.Helpers, err = cleanHelpers(ctx, q, actor.TenantID, in.PropertyID, in.AssigneeID, in.Helpers); err != nil {
+			return TaskRead{}, err
+		}
+		id, err := s.insert(ctx, q, actor.TenantID, n)
 		if err != nil {
 			return TaskRead{}, err
 		}
@@ -497,13 +550,17 @@ func (s *Service) insert(ctx context.Context, q database.Querier, tenantID uuid.
 	var id uuid.UUID
 	if err := q.QueryRow(ctx, `
 		INSERT INTO tasks (property_id, type, kind, priority, scheduled_date, window_start, window_end, assigned_to,
-		                   assigned_by, created_by, reservation_id, maintenance_ticket_id, notes)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
+		                   assigned_by, created_by, reservation_id, maintenance_ticket_id, notes, title, own_checklist)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id`,
 		n.PropertyID, kinds[n.Kind], n.Kind, n.Priority, n.Date, n.Start, n.End, n.AssigneeID, assignedBy, n.By,
-		n.ReservationID, n.TicketID, n.Notes).Scan(&id); err != nil {
+		n.ReservationID, n.TicketID, n.Notes, n.Title, n.Items != nil).Scan(&id); err != nil {
 		return uuid.Nil, err
 	}
-	if kinds[n.Kind] == "cleaning" || n.Kind == "inspection" {
+	if n.Items != nil {
+		if err := insertItems(ctx, q, id, *n.Items); err != nil {
+			return uuid.Nil, err
+		}
+	} else if kinds[n.Kind] == "cleaning" || n.Kind == "inspection" {
 		if err := copyChecklist(ctx, q, id, n.PropertyID); err != nil {
 			return uuid.Nil, err
 		}
@@ -538,16 +595,28 @@ func (s *Service) insert(ctx context.Context, q database.Querier, tenantID uuid.
 			return uuid.Nil, err
 		}
 	}
+	if len(n.Helpers) > 0 {
+		if err := saveHelpers(ctx, q, id, n.By, n.Helpers); err != nil {
+			return uuid.Nil, err
+		}
+		t, err := s.byID(ctx, q, id)
+		if err != nil {
+			return uuid.Nil, err
+		}
+		if err := s.publishTeam(ctx, q, tenantID, n.By, nil, t); err != nil {
+			return uuid.Nil, err
+		}
+	}
 	return id, nil
 }
 
 // copyChecklist copia la plantilla de la propiedad (o la de por defecto) si la
-// tarea aun no tiene checklist.
+// tarea aun no tiene checklist (ni uno propio).
 func copyChecklist(ctx context.Context, q database.Querier, taskID, propertyID uuid.UUID) error {
 	_, err := q.Exec(ctx, `
 		WITH tpl AS (
 			SELECT coalesce(p.checklist_template_id, (SELECT id FROM checklist_templates WHERE is_default LIMIT 1)) AS id
-			FROM properties p WHERE p.id = $2
+			FROM properties p WHERE p.id = $2 AND NOT (SELECT own_checklist FROM tasks WHERE id = $1)
 		), done AS (
 			UPDATE tasks SET checklist_template_id = (SELECT id FROM tpl) WHERE id = $1 AND checklist_template_id IS NULL
 			RETURNING id
@@ -633,6 +702,11 @@ func (s *Service) Reschedule(ctx context.Context, actor authz.Actor, id uuid.UUI
 			       is_late = CASE WHEN $8 THEN false ELSE is_late END, updated_at = now()
 			WHERE id = $1`, id, date, start, end, assignee, reassigned, actor.UserID, moved); err != nil {
 			return TaskRead{}, err
+		}
+		if reassigned && assignee != nil {
+			if err := dropHelper(ctx, q, id, *assignee); err != nil {
+				return TaskRead{}, err
+			}
 		}
 		if moved {
 			if err := addEvent(ctx, q, id, "rescheduled", &actor.UserID, map[string]any{

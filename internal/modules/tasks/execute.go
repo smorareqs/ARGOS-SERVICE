@@ -28,14 +28,14 @@ func executor(actor authz.Actor, t TaskRead) error {
 	return ErrNotYourTask
 }
 
-// Start inicia la tarea: guarda el GPS y copia el checklist si falta.
+// Start inicia la tarea (la inicia el primero del equipo que llega): guarda el GPS y copia el checklist si falta.
 func (s *Service) Start(ctx context.Context, actor authz.Actor, id uuid.UUID, in TaskStart) (TaskDetail, error) {
 	return database.InTxValue(ctx, s.db, func(q database.Querier) (TaskDetail, error) {
 		cur, err := s.lockTask(ctx, q, actor, id)
 		if err != nil {
 			return TaskDetail{}, err
 		}
-		if err := executor(actor, cur); err != nil {
+		if err := worker(actor, cur); err != nil {
 			return TaskDetail{}, err
 		}
 		if cur.Status != "pending" && cur.Status != "returned" {
@@ -47,6 +47,11 @@ func (s *Service) Start(ctx context.Context, actor authz.Actor, id uuid.UUID, in
 			       assigned_to = coalesce(assigned_to, $4), updated_at = now()
 			WHERE id = $1`, id, in.Lat, in.Lng, actor.UserID); err != nil {
 			return TaskDetail{}, err
+		}
+		if cur.AssigneeID == nil {
+			if err := dropHelper(ctx, q, id, actor.UserID); err != nil {
+				return TaskDetail{}, err
+			}
 		}
 		if kinds[cur.Type] == "cleaning" || cur.Type == "inspection" {
 			if err := copyChecklist(ctx, q, id, cur.PropertyID); err != nil {
@@ -81,27 +86,35 @@ func (s *Service) UpdateItem(ctx context.Context, actor authz.Actor, id, itemID 
 		if err != nil {
 			return TaskChecklistItem{}, err
 		}
-		if err := executor(actor, cur); err != nil {
+		if err := worker(actor, cur); err != nil {
 			return TaskChecklistItem{}, err
 		}
 		if cur.Status != "in_progress" {
 			return TaskChecklistItem{}, ErrTransition
 		}
+		var section string
+		err = q.QueryRow(ctx, `SELECT section FROM task_checklist_items WHERE id = $2 AND task_id = $1`, id, itemID).Scan(&section)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return TaskChecklistItem{}, ErrItemNotFound
+		}
+		if err != nil {
+			return TaskChecklistItem{}, err
+		}
+		if err := canTouch(actor, cur, section); err != nil {
+			return TaskChecklistItem{}, err
+		}
 		var notes *string
 		if in.Notes.Sent && !in.Notes.Null {
 			notes = trimmed(&in.Notes.Value)
 		}
-		tag, err := q.Exec(ctx, `
+		if _, err := q.Exec(ctx, `
 			UPDATE task_checklist_items SET
 			       is_done = coalesce($3, is_done),
 			       done_at = CASE WHEN $3 IS NULL THEN done_at WHEN $3 THEN coalesce(done_at, now()) ELSE NULL END,
+			       done_by = CASE WHEN $3 IS NULL THEN done_by WHEN $3 THEN coalesce(done_by, $6) ELSE NULL END,
 			       notes = CASE WHEN $4 THEN $5 ELSE notes END, updated_at = now()
-			WHERE id = $2 AND task_id = $1`, id, itemID, in.IsDone, in.Notes.Sent, notes)
-		if err != nil {
+			WHERE id = $2 AND task_id = $1`, id, itemID, in.IsDone, in.Notes.Sent, notes, actor.UserID); err != nil {
 			return TaskChecklistItem{}, err
-		}
-		if tag.RowsAffected() == 0 {
-			return TaskChecklistItem{}, ErrItemNotFound
 		}
 		if _, err := q.Exec(ctx, `UPDATE tasks SET updated_at = now() WHERE id = $1`, id); err != nil {
 			return TaskChecklistItem{}, err
@@ -130,7 +143,7 @@ func (s *Service) AddConsumptions(ctx context.Context, actor authz.Actor, id uui
 		if err != nil {
 			return TaskRead{}, err
 		}
-		if err := executor(actor, cur); err != nil {
+		if err := worker(actor, cur); err != nil {
 			return TaskRead{}, err
 		}
 		if cur.Status != "in_progress" {
@@ -204,7 +217,7 @@ func (s *Service) Complete(ctx context.Context, actor authz.Actor, id uuid.UUID,
 		if cur.Status != "in_progress" {
 			return TaskDetail{}, ErrTransition
 		}
-		if err := checklistReady(ctx, q, id); err != nil {
+		if err := checklistReady(ctx, q, id, nil); err != nil {
 			return TaskDetail{}, err
 		}
 		person := actor.UserID
@@ -262,8 +275,9 @@ func (s *Service) Complete(ctx context.Context, actor authz.Actor, id uuid.UUID,
 	})
 }
 
-// checklistReady verifica puntos marcados y fotos obligatorias.
-func checklistReady(ctx context.Context, q database.Querier, taskID uuid.UUID) error {
+// checklistReady verifica puntos marcados y fotos obligatorias; con sections,
+// solo los de esas secciones.
+func checklistReady(ctx context.Context, q database.Querier, taskID uuid.UUID, sections []string) error {
 	var pending, missing int
 	err := q.QueryRow(ctx, `
 		WITH photos AS (
@@ -274,10 +288,10 @@ func checklistReady(ctx context.Context, q database.Querier, taskID uuid.UUID) e
 			FROM task_checklist_items ci
 			LEFT JOIN files f ON f.entity_type = 'task_checklist_item' AND f.entity_id = ci.id AND f.module = 'tasks'
 			     AND f.status = 'ready' AND f.deleted_at IS NULL
-			WHERE ci.task_id = $1 GROUP BY ci.id)
+			WHERE ci.task_id = $1 AND ($2::text[] IS NULL OR ci.section = ANY($2::text[])) GROUP BY ci.id)
 		SELECT count(*) FILTER (WHERE NOT is_done)::int,
 		       count(*) FILTER (WHERE (requires_photo AND total = 0) OR (requires_before_after AND (before = 0 OR after = 0)))::int
-		FROM photos`, taskID).Scan(&pending, &missing)
+		FROM photos`, taskID, sections).Scan(&pending, &missing)
 	if err != nil {
 		return err
 	}
@@ -328,7 +342,13 @@ func (s *Service) reconcile(ctx context.Context, q database.Querier, actor authz
 		if accounted-c.Quantity > 0.0005 {
 			return nil, ErrCustodyTooMuch.WithField(fmt.Sprintf("body.custody[%d]", i))
 		}
-		if err := inventory.ReturnFromCustody(ctx, q, actor.UserID, person, c.ItemID, d.Returned, warehouse, &t.ID, nil); err != nil {
+		if d.Soiled > 0 && (!c.Washable || d.Soiled-d.Returned > 0.0005) {
+			return nil, ErrCustodySoiled.WithField(fmt.Sprintf("body.custody[%d].soiled", i))
+		}
+		if err := inventory.SoilFromCustody(ctx, q, actor.UserID, person, c.ItemID, d.Soiled, warehouse, &t.ID); err != nil {
+			return nil, err
+		}
+		if err := inventory.ReturnFromCustody(ctx, q, actor.UserID, person, c.ItemID, d.Returned-d.Soiled, warehouse, &t.ID, nil); err != nil {
 			return nil, err
 		}
 		if d.Consumed > 0 {

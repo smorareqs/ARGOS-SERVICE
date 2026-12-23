@@ -12,6 +12,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/smorareqs/argos-service/internal/core/config"
 	"github.com/smorareqs/argos-service/internal/core/database"
 	"github.com/smorareqs/argos-service/internal/core/events"
@@ -205,13 +207,21 @@ func NewServices(cfg config.Config, db *database.DB, log *slog.Logger) (Services
 	chatSvc.Subscribe(bus)
 	lockSvc := locks.NewService(db, cipher, notif, log.With("module", "locks"))
 	lockSvc.Subscribe(bus)
+	// Cambios de permisos, colores o sonido: las apps abiertas vuelven a leer
+	// su sesion (fase08.md §4).
+	authzSvc := authz.NewService(db, log.With("module", "authz"))
+	sessionChanged := func(ctx context.Context, q database.Querier, tenantID uuid.UUID, users []uuid.UUID) error {
+		return realtime.Publish(ctx, q, tenantID, users, realtime.EventSessionChanged, struct{}{})
+	}
+	authzSvc.OnSessionChange(sessionChanged)
+	tenantSvc.OnSessionChange(sessionChanged)
 	return Services{
 		Health: health.NewService(db, string(cfg.Environment)).WithReadiness(health.Readiness{
 			DB: db, Storage: store, Shared: sharedMigrations, Tenant: tenantMigrations,
 		}),
 		Auth:    authSvc,
 		Tenants: tenantSvc,
-		Authz:   authz.NewService(db, log.With("module", "authz")),
+		Authz:   authzSvc,
 		Storage: store,
 		Files:   files.NewService(db, store, log.With("module", "files")),
 

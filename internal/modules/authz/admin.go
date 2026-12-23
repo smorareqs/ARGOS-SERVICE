@@ -19,10 +19,10 @@ import (
 // Administracion de roles y miembros de una empresa (fase01.md §3.7:
 // /tenants/{id}/roles y /tenants/{id}/members).
 //
-// Decision (2026-11-21): los roles de sistema son de solo lectura en
-// cada empresa; su matriz la mantiene ARGOS y `migrate up` la sincroniza. Las
-// empresas ajustan permisos creando roles personalizados (p. ej. duplicando
-// uno de sistema).
+// Decision (2026-12-23, reemplaza la del 2026-11-21): la empresa puede ajustar
+// los permisos de los roles de sistema, menos los de Administrador, que siempre
+// los tiene todos. Nombre y alcance los mantiene ARGOS. Se vuelve a la matriz
+// de ARGOS con ResetRole (fase08.md §1).
 
 // RoleRead es un rol en la administracion de la empresa.
 type RoleRead struct {
@@ -34,6 +34,9 @@ type RoleRead struct {
 	Scoped      bool         `json:"scoped" doc:"true si solo ve sus propiedades asignadas o propias."`
 	Members     int          `json:"members"`
 	Permissions []Permission `json:"permissions"`
+	// Editable y Customized son del rol de sistema (fase08.md §1).
+	Editable   bool `json:"editable" doc:"Si se le pueden cambiar los permisos: todos menos Administrador."`
+	Customized bool `json:"customized" doc:"Rol de sistema cuyos permisos ajusto la empresa; se restablece con POST /reset."`
 }
 
 // RoleCreate es el cuerpo de POST /tenants/{id}/roles.
@@ -179,25 +182,72 @@ func (s *Service) UpdateRole(ctx context.Context, actor Actor, tenantID, roleID 
 		if role == nil || role.Key == RoleGuest {
 			return RoleRead{}, ErrRoleNotFound
 		}
+		apply := applyRoleUpdate
 		if role.IsSystem {
-			return RoleRead{}, ErrSystemRoleLocked
+			apply = applySystemRoleUpdate
 		}
-		before := map[string]any{"name": role.Name, "permissions": role.Permissions, "scoped": role.Scoped}
-		if err := applyRoleUpdate(ctx, repo, actor, *role, in); err != nil {
+		if err := apply(ctx, repo, actor, *role, in); err != nil {
 			return RoleRead{}, err
 		}
-		updated, err := repo.RoleSummaryByID(ctx, tenantID, roleID)
+		return s.roleChanged(ctx, q, actor, *role)
+	})
+}
+
+// ResetRole devuelve un rol de sistema a la matriz de ARGOS.
+func (s *Service) ResetRole(ctx context.Context, actor Actor, tenantID, roleID uuid.UUID) (RoleRead, error) {
+	return database.InTxValue(ctx, s.db, func(q database.Querier) (RoleRead, error) {
+		repo := NewRepository(q)
+		role, err := repo.RoleSummaryByID(ctx, tenantID, roleID)
 		if err != nil {
 			return RoleRead{}, err
 		}
-		if err := audit.Record(ctx, q, audit.Entry{
-			Actor: &actor.UserID, Action: "role.updated", Entity: "role", EntityID: &roleID,
-			Before: before, After: map[string]any{"name": updated.Name, "permissions": updated.Permissions, "scoped": updated.Scoped},
-		}); err != nil {
+		if role == nil || role.Key == RoleGuest {
+			return RoleRead{}, ErrRoleNotFound
+		}
+		def, ok := SystemRoleByKey(role.Key)
+		if !role.IsSystem || !ok {
+			return RoleRead{}, ErrRoleNotFound
+		}
+		if !actor.CanGrant(def.Permissions) {
+			return RoleRead{}, ErrCannotGrant
+		}
+		if err := repo.SetBasePermissions(ctx, role.ID, nil); err != nil {
 			return RoleRead{}, err
 		}
-		return newRoleRead(*updated), nil
+		if !samePermissions(role.Permissions, def.Permissions) {
+			if err := repo.ReplacePermissions(ctx, role.ID, def.Permissions); err != nil {
+				return RoleRead{}, err
+			}
+		}
+		return s.roleChanged(ctx, q, actor, *role)
 	})
+}
+
+// roleChanged deja el cambio en la bitacora y avisa a quienes tienen el rol si
+// cambiaron sus permisos.
+func (s *Service) roleChanged(ctx context.Context, q database.Querier, actor Actor, before RoleSummary) (RoleRead, error) {
+	repo := NewRepository(q)
+	updated, err := repo.RoleSummaryByID(ctx, before.TenantID, before.ID)
+	if err != nil {
+		return RoleRead{}, err
+	}
+	if err := audit.Record(ctx, q, audit.Entry{
+		Actor: &actor.UserID, Action: "role.updated", Entity: "role", EntityID: &before.ID,
+		Before: map[string]any{"name": before.Name, "permissions": before.Permissions, "scoped": before.Scoped},
+		After:  map[string]any{"name": updated.Name, "permissions": updated.Permissions, "scoped": updated.Scoped},
+	}); err != nil {
+		return RoleRead{}, err
+	}
+	if s.onChange != nil && updated.PermissionsVersion != before.PermissionsVersion {
+		users, err := repo.ActiveUsersWithRole(ctx, before.ID)
+		if err != nil {
+			return RoleRead{}, err
+		}
+		if err := s.onChange(ctx, q, before.TenantID, users); err != nil {
+			return RoleRead{}, err
+		}
+	}
+	return newRoleRead(*updated), nil
 }
 
 // DeleteRole borra un rol personalizado sin personas ni invitaciones.
@@ -212,7 +262,7 @@ func (s *Service) DeleteRole(ctx context.Context, actor Actor, tenantID, roleID 
 			return ErrRoleNotFound
 		}
 		if role.IsSystem {
-			return ErrSystemRoleLocked
+			return ErrSystemRoleKept
 		}
 		pending, err := repo.PendingInvitationsWithRole(ctx, roleID)
 		if err != nil {
@@ -403,6 +453,37 @@ func applyRoleUpdate(ctx context.Context, repo *Repository, actor Actor, role Ro
 	return repo.ReplacePermissions(ctx, role.ID, perms)
 }
 
+// applySystemRoleUpdate guarda los permisos que la empresa le ajusto a un rol
+// de sistema. Si quedan iguales a la matriz, el rol vuelve a seguirla.
+func applySystemRoleUpdate(ctx context.Context, repo *Repository, actor Actor, role RoleSummary, in RoleUpdate) error {
+	if role.Key == RoleAdmin {
+		return ErrAdminRoleLocked
+	}
+	if (in.Name != nil && strings.TrimSpace(*in.Name) != role.Name) || in.Description != nil ||
+		(in.Scoped != nil && *in.Scoped != role.Scoped) {
+		return ErrSystemRoleLocked
+	}
+	if in.Permissions == nil {
+		return nil
+	}
+	perms, err := validPermissions(actor, *in.Permissions)
+	if err != nil {
+		return err
+	}
+	def, _ := SystemRoleByKey(role.Key)
+	base := def.Permissions
+	if samePermissions(perms, base) {
+		base = nil
+	}
+	if err := repo.SetBasePermissions(ctx, role.ID, base); err != nil {
+		return err
+	}
+	if samePermissions(perms, role.Permissions) {
+		return nil
+	}
+	return repo.ReplacePermissions(ctx, role.ID, perms)
+}
+
 // roleScope es el alcance que queda en el rol: quien solo ve sus propiedades
 // no crea roles que ven todas.
 func roleScope(actor Actor, role RoleSummary, in RoleUpdate) (bool, error) {
@@ -484,6 +565,7 @@ func newRoleRead(r RoleSummary) RoleRead {
 	return RoleRead{
 		ID: r.ID, Key: r.Key, Name: r.Name, Description: r.Description, IsSystem: r.IsSystem,
 		Scoped: r.Scoped, Members: r.Members, Permissions: perms,
+		Editable: r.Key != RoleAdmin, Customized: r.BasePermissions != nil,
 	}
 }
 

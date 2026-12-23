@@ -24,8 +24,9 @@ func (s *Service) AccessGate(ctx context.Context, q database.Querier, actor auth
 	}
 	var ok bool
 	err = q.QueryRow(ctx, `
-		SELECT EXISTS (SELECT 1 FROM tasks WHERE property_id = $1 AND assigned_to = $2 AND scheduled_date = $3
-		               AND status IN ('pending', 'in_progress', 'returned', 'done'))`, propertyID, actor.UserID, today).Scan(&ok)
+		SELECT EXISTS (SELECT 1 FROM tasks t WHERE t.property_id = $1 AND t.scheduled_date = $3
+		               AND (t.assigned_to = $2 OR EXISTS (SELECT 1 FROM task_helpers h WHERE h.task_id = t.id AND h.user_id = $2))
+		               AND t.status IN ('pending', 'in_progress', 'returned', 'done'))`, propertyID, actor.UserID, today).Scan(&ok)
 	return ok, err
 }
 
@@ -45,6 +46,9 @@ func (s *Service) LinkTicket(ctx context.Context, q database.Querier, actor auth
 			if !sameID(prev, t.AssigneeID) {
 				if _, err := q.Exec(ctx, `UPDATE tasks SET assigned_to = $2, assigned_by = $3, updated_at = now() WHERE id = $1`,
 					*t.TaskID, *t.AssigneeID, actor.UserID); err != nil {
+					return nil, err
+				}
+				if err := dropHelper(ctx, q, *t.TaskID, *t.AssigneeID); err != nil {
 					return nil, err
 				}
 				if err := addEvent(ctx, q, *t.TaskID, "reassigned", &actor.UserID, map[string]any{

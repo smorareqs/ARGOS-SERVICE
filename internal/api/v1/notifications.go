@@ -37,6 +37,14 @@ type notificationPrefsInput struct {
 	Body notifications.PreferencesUpdate
 }
 
+type notificationSoundOutput struct {
+	Body notifications.SoundRead
+}
+
+type notificationSoundInput struct {
+	Body notifications.SoundUpdate
+}
+
 type deviceRegisterInput struct {
 	Body notifications.DeviceRegister
 }
@@ -88,6 +96,21 @@ func registerNotifications(v1 huma.API, svc *notifications.Service, guard *api.G
 	}, authed(func(ctx context.Context, p auth.Principal, in *notificationPrefsInput) (*notificationPrefsOutput, error) {
 		out, err := svc.SetPreferences(ctx, p.Actor(), in.Body)
 		return &notificationPrefsOutput{Body: out}, err
+	}))
+	huma.Register(grp, huma.Operation{
+		OperationID: "get-notification-sound", Method: http.MethodGet, Path: "/notifications/sound",
+		Summary: "Sonido de mis avisos", Middlewares: member,
+	}, authed(func(ctx context.Context, p auth.Principal, _ *struct{}) (*notificationSoundOutput, error) {
+		out, err := svc.Sound(ctx, p.Actor())
+		return &notificationSoundOutput{Body: out}, err
+	}))
+	huma.Register(grp, huma.Operation{
+		OperationID: "set-notification-sound", Method: http.MethodPut, Path: "/notifications/sound",
+		Summary: "Elegir mi sonido", Description: "Solo si la empresa lo permite (notification_sound_personal); si no, 403.",
+		Middlewares: member, Errors: []int{http.StatusForbidden, http.StatusUnprocessableEntity},
+	}, authed(func(ctx context.Context, p auth.Principal, in *notificationSoundInput) (*notificationSoundOutput, error) {
+		out, err := svc.SetSound(ctx, p.Actor(), in.Body)
+		return &notificationSoundOutput{Body: out}, err
 	}))
 	huma.Register(grp, huma.Operation{
 		OperationID: "register-device", Method: http.MethodPost, Path: "/devices",

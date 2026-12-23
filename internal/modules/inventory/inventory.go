@@ -20,7 +20,10 @@ const selectItem = `
 	SELECT i.id, coalesce(i.sku, '') AS sku, i.name, i.category, i.unit, i.min_stock::float8 AS min,
 	       coalesce((SELECT sum(s.quantity) FROM inventory_stock s JOIN warehouses w ON w.id = s.warehouse_id
 	                 WHERE s.item_id = i.id AND w.is_active), 0)::float8 AS total,
-	       i.returnable, i.is_active
+	       i.returnable, i.washable,
+	       coalesce((SELECT sum(d.dirty) FROM inventory_soiled d WHERE d.item_id = i.id), 0)::float8 AS dirty,
+	       coalesce((SELECT sum(d.washing) FROM inventory_soiled d WHERE d.item_id = i.id), 0)::float8 AS washing,
+	       i.is_active
 	FROM inventory_items i`
 
 const selectWarehouse = `
@@ -43,7 +46,7 @@ const selectMovement = `
 
 const selectCustody = `
 	SELECT c.user_id AS person_id, u.full_name AS person_name, c.item_id, i.name AS item_name, i.category,
-	       i.returnable, i.unit, c.quantity::float8 AS qty, c.since
+	       i.returnable, i.washable, i.unit, c.quantity::float8 AS qty, c.since
 	FROM employee_custody c
 	JOIN shared.users u ON u.id = c.user_id
 	JOIN inventory_items i ON i.id = c.item_id
@@ -172,34 +175,43 @@ func (s *Service) Warehouses(ctx context.Context) ([]Warehouse, error) {
 
 // CreateItem da de alta un articulo.
 func (s *Service) CreateItem(ctx context.Context, actor authz.Actor, in InventoryItemCreate) (InventoryItem, error) {
+	return database.InTxValue(ctx, s.db, func(q database.Querier) (InventoryItem, error) {
+		id, err := insertItem(ctx, q, actor, in)
+		if err != nil {
+			return InventoryItem{}, err
+		}
+		return itemByID(ctx, q, id)
+	})
+}
+
+func insertItem(ctx context.Context, q database.Querier, actor authz.Actor, in InventoryItemCreate) (uuid.UUID, error) {
 	returnable := returnableCategory(in.Category)
 	if in.Returnable != nil {
 		returnable = *in.Returnable
+	}
+	washable := in.Category == "linens"
+	if in.Washable != nil {
+		washable = *in.Washable
 	}
 	sku := trimmed(&in.SKU)
 	if sku != nil {
 		up := strings.ToUpper(*sku)
 		sku = &up
 	}
-	return database.InTxValue(ctx, s.db, func(q database.Querier) (InventoryItem, error) {
-		var id uuid.UUID
-		err := q.QueryRow(ctx, `
-			INSERT INTO inventory_items (sku, name, category, unit, min_stock, returnable)
-			VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-			sku, trim(in.Name), in.Category, trim(in.Unit), round3(in.Min), returnable).Scan(&id)
-		if database.IsUniqueViolation(err) {
-			return InventoryItem{}, ErrSKUTaken.WithField("body.sku")
-		}
-		if err != nil {
-			return InventoryItem{}, err
-		}
-		if err := audit.Record(ctx, q, audit.Entry{
-			Actor: &actor.UserID, Action: "inventory.item_created", Entity: "inventory_item", EntityID: &id,
-			After: map[string]any{"sku": sku, "name": trim(in.Name), "category": in.Category, "min": in.Min},
-		}); err != nil {
-			return InventoryItem{}, err
-		}
-		return itemByID(ctx, q, id)
+	var id uuid.UUID
+	err := q.QueryRow(ctx, `
+		INSERT INTO inventory_items (sku, name, category, unit, min_stock, returnable, washable)
+		VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+		sku, trim(in.Name), in.Category, trim(in.Unit), round3(in.Min), returnable, washable).Scan(&id)
+	if database.IsUniqueViolation(err) {
+		return uuid.Nil, ErrSKUTaken.WithField("body.sku")
+	}
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return id, audit.Record(ctx, q, audit.Entry{
+		Actor: &actor.UserID, Action: "inventory.item_created", Entity: "inventory_item", EntityID: &id,
+		After: map[string]any{"sku": sku, "name": trim(in.Name), "category": in.Category, "min": in.Min},
 	})
 }
 
@@ -238,13 +250,16 @@ func (s *Service) UpdateItem(ctx context.Context, actor authz.Actor, id uuid.UUI
 		if in.Returnable != nil {
 			next.Returnable = *in.Returnable
 		}
+		if in.Washable != nil {
+			next.Washable = *in.Washable
+		}
 		if in.IsActive != nil {
 			next.IsActive = *in.IsActive
 		}
 		_, err = q.Exec(ctx, `
 			UPDATE inventory_items SET sku = $2, name = $3, category = $4, unit = $5, min_stock = $6,
-			       returnable = $7, is_active = $8, updated_at = now() WHERE id = $1`,
-			id, sku, next.Name, next.Category, next.Unit, next.Min, next.Returnable, next.IsActive)
+			       returnable = $7, is_active = $8, washable = $9, updated_at = now() WHERE id = $1`,
+			id, sku, next.Name, next.Category, next.Unit, next.Min, next.Returnable, next.IsActive, next.Washable)
 		if database.IsUniqueViolation(err) {
 			return InventoryItem{}, ErrSKUTaken.WithField("body.sku")
 		}
@@ -564,6 +579,7 @@ type Custody struct {
 	Unit       string    `db:"unit"`
 	Category   string    `db:"category"`
 	Returnable bool      `db:"returnable"`
+	Washable   bool      `db:"washable"`
 	Quantity   float64   `db:"quantity"`
 }
 
@@ -571,7 +587,7 @@ type Custody struct {
 // la transaccion.
 func CustodyOf(ctx context.Context, q database.Querier, userID uuid.UUID) ([]Custody, error) {
 	return collect[Custody](ctx, q, `
-		SELECT c.item_id, i.name, i.unit, i.category, i.returnable, c.quantity::float8 AS quantity
+		SELECT c.item_id, i.name, i.unit, i.category, i.returnable, i.washable, c.quantity::float8 AS quantity
 		FROM employee_custody c JOIN inventory_items i ON i.id = c.item_id
 		WHERE c.user_id = $1 AND c.quantity > 0 ORDER BY i.name
 		FOR UPDATE OF c`, userID)

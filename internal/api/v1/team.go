@@ -129,6 +129,7 @@ func registerTeam(v1 huma.API, authSvc *auth.Service, authzSvc *authz.Service, t
 	registerMembers(grp, authzSvc, guard)
 	registerInvitations(grp, authSvc, guard)
 	registerRoles(grp, authzSvc, guard)
+	registerRoleReset(grp, authzSvc, guard)
 	registerSettings(grp, tenantSvc, guard)
 }
 
@@ -248,10 +249,21 @@ func registerRoles(grp huma.API, svc *authz.Service, guard *api.Guard) {
 	}))
 }
 
+func registerRoleReset(grp huma.API, svc *authz.Service, guard *api.Guard) {
+	huma.Register(grp, huma.Operation{
+		OperationID: "reset-role", Method: http.MethodPost, Path: "/roles/{role_id}/reset",
+		Summary: "Volver un rol de sistema a los permisos de ARGOS", Middlewares: guard.RequirePermission(authz.RolesManage),
+		Errors: []int{http.StatusUnprocessableEntity},
+	}, scoped(func(ctx context.Context, p auth.Principal, in *rolePath) (*roleOutput, error) {
+		out, err := svc.ResetRole(ctx, actorOf(p), in.TenantID, in.RoleID)
+		return &roleOutput{Body: out}, err
+	}))
+}
+
 func registerSettings(grp huma.API, svc *tenants.Service, guard *api.Guard) {
 	huma.Register(grp, huma.Operation{
 		OperationID: "get-tenant-settings", Method: http.MethodGet, Path: "/settings", Summary: "Configuracion de la empresa",
-		Middlewares: guard.RequirePermission(authz.TenantSettings),
+		Middlewares: guard.RequireAnyPermission(authz.TenantSettings, authz.SettingsAppearance, authz.SettingsNotifications),
 	}, scoped(func(ctx context.Context, _ auth.Principal, in *tenantPath) (*settingsOutput, error) {
 		out, err := svc.Settings(ctx, in.TenantID)
 		return &settingsOutput{Body: out}, err
@@ -259,10 +271,10 @@ func registerSettings(grp huma.API, svc *tenants.Service, guard *api.Guard) {
 
 	huma.Register(grp, huma.Operation{
 		OperationID: "update-tenant-settings", Method: http.MethodPatch, Path: "/settings",
-		Summary: "Cambiar la configuracion", Description: "Las banderas son de solo lectura (las define el plan).",
-		Middlewares: guard.RequirePermission(authz.TenantSettings), Errors: []int{http.StatusUnprocessableEntity},
+		Summary: "Cambiar la configuracion", Description: "Las banderas son de solo lectura (las define el plan). Colores y logos piden settings.appearance; el sonido de los avisos, settings.notifications; lo demas, tenant.settings.",
+		Middlewares: guard.RequireAnyPermission(authz.TenantSettings, authz.SettingsAppearance, authz.SettingsNotifications), Errors: []int{http.StatusUnprocessableEntity},
 	}, scoped(func(ctx context.Context, p auth.Principal, in *settingsInput) (*settingsOutput, error) {
-		out, err := svc.UpdateSettings(ctx, p.User.ID, in.TenantID, in.Body)
+		out, err := svc.UpdateSettings(ctx, p.Actor(), in.TenantID, in.Body)
 		return &settingsOutput{Body: out}, err
 	}))
 }

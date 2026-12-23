@@ -23,6 +23,43 @@ type TaskConsumption struct {
 	Unit   string    `json:"unit"`
 }
 
+// TaskHelper es un subempleado de la tarea.
+type TaskHelper struct {
+	UserID uuid.UUID  `json:"user_id" format:"uuid"`
+	Name   string     `json:"name"`
+	Areas  []string   `json:"areas" doc:"Lo que tiene a cargo. Si coincide con una seccion del checklist, esos puntos son suyos."`
+	DoneAt *time.Time `json:"done_at" nullable:"true" doc:"Cuando termino su parte."`
+}
+
+// TaskHelperInput pone a un subempleado con sus areas.
+type TaskHelperInput struct {
+	UserID uuid.UUID `json:"user_id" format:"uuid"`
+	Areas  []string  `json:"areas,omitempty" maxItems:"20" doc:"Areas a cargo; vacio ayuda en toda la tarea."`
+}
+
+// TaskHelpers es el cuerpo de PUT /tasks/{id}/helpers.
+type TaskHelpers struct {
+	Helpers []TaskHelperInput `json:"helpers" maxItems:"20"`
+}
+
+// TaskPart es el cuerpo de POST /tasks/{id}/my-part.
+type TaskPart struct {
+	Done bool `json:"done"`
+}
+
+// TaskItemInput es un punto del checklist al crear la tarea o la plantilla.
+type TaskItemInput struct {
+	Section             string `db:"section" json:"section" minLength:"1" maxLength:"64"`
+	Text                string `db:"text" json:"text" minLength:"1" maxLength:"255"`
+	RequiresPhoto       bool   `db:"requires_photo" json:"requires_photo,omitempty"`
+	RequiresBeforeAfter bool   `db:"requires_before_after" json:"requires_before_after,omitempty" doc:"Exige foto de antes y de despues."`
+}
+
+// TaskChecklist es el checklist completo por escribir (PUT /tasks/{id}/checklist).
+type TaskChecklist struct {
+	Items []TaskItemInput `json:"items" maxItems:"300"`
+}
+
 // TaskTimelineEvent es una linea de la historia de la tarea, ya en texto.
 type TaskTimelineEvent struct {
 	At     time.Time `json:"at"`
@@ -37,6 +74,7 @@ type TaskRead struct {
 	ID              uuid.UUID              `db:"id" json:"id" format:"uuid"`
 	Number          int                    `db:"number" json:"number" doc:"Folio corto de la empresa (#128)."`
 	Type            string                 `db:"kind" json:"type" enum:"checkout_cleaning,deep_cleaning,touch_up,inspection,maintenance"`
+	Title           *string                `db:"title" json:"title" nullable:"true" doc:"Nombre propio; sin el se muestra el tipo."`
 	Status          string                 `db:"status" json:"status" enum:"pending,in_progress,done,validated,returned,cancelled"`
 	Priority        string                 `db:"priority" json:"priority" enum:"normal,high"`
 	PropertyID      uuid.UUID              `db:"property_id" json:"property_id" format:"uuid"`
@@ -49,6 +87,7 @@ type TaskRead struct {
 	BuildingName    *string                `db:"building_name" json:"building_name" nullable:"true"`
 	AssigneeID      *uuid.UUID             `db:"assignee_id" json:"assignee_id" format:"uuid" nullable:"true"`
 	AssigneeName    *string                `db:"assignee_name" json:"assignee_name" nullable:"true"`
+	Helpers         []TaskHelper           `db:"helpers" json:"helpers" doc:"Subempleados. assignee es el encargado general."`
 	Date            string                 `db:"date" json:"date" format:"date" doc:"Dia local AAAA-MM-DD."`
 	Start           string                 `db:"start" json:"start" doc:"HH:MM"`
 	End             string                 `db:"end" json:"end" doc:"HH:MM"`
@@ -87,6 +126,7 @@ type TaskChecklistItem struct {
 	RequiresBeforeAfter bool        `db:"requires_before_after" json:"requires_before_after"`
 	IsDone              bool        `db:"is_done" json:"is_done"`
 	DoneAt              *time.Time  `db:"done_at" json:"done_at" nullable:"true"`
+	DoneByName          *string     `db:"done_by_name" json:"done_by_name" nullable:"true"`
 	Notes               *string     `db:"notes" json:"notes" nullable:"true"`
 	Photos              []TaskPhoto `db:"photos" json:"photos"`
 }
@@ -98,6 +138,7 @@ type TaskCustodyLine struct {
 	Unit       string    `db:"unit" json:"unit"`
 	Category   string    `db:"category" json:"category"`
 	Returnable bool      `db:"returnable" json:"returnable" doc:"Blancos y llaves: se devuelven completos."`
+	Washable   bool      `db:"washable" json:"washable" doc:"Puede devolverse sucio (blancos)."`
 	Quantity   float64   `db:"quantity" json:"quantity"`
 }
 
@@ -107,7 +148,9 @@ type TaskDetail struct {
 	Items      []TaskChecklistItem `json:"items"`
 	Evidence   []TaskPhoto         `json:"evidence" doc:"Fotos de la tarea que no son de un punto del checklist."`
 	Custody    []TaskCustodyLine   `json:"custody" doc:"La custodia de quien consulta, para la conciliacion del cierre."`
-	CanExecute bool                `json:"can_execute" doc:"Quien consulta puede iniciarla y cerrarla."`
+	CanExecute bool                `json:"can_execute" doc:"Quien consulta puede iniciarla y trabajar en ella."`
+	CanClose   bool                `json:"can_close" doc:"Quien consulta puede cerrarla: el encargado (o quien asigna)."`
+	MyHelperID *uuid.UUID          `json:"my_helper_id" format:"uuid" nullable:"true" doc:"El user_id de quien consulta si es subempleado de esta tarea."`
 	CanManage  bool                `json:"can_manage" doc:"Quien consulta puede reasignarla o validarla."`
 }
 
@@ -145,6 +188,13 @@ type TaskCreate struct {
 	Priority      string     `json:"priority,omitempty" enum:"normal,high" default:"normal"`
 	Notes         *string    `json:"notes,omitempty" maxLength:"2000" nullable:"true"`
 	ReservationID *uuid.UUID `json:"reservation_id,omitempty" format:"uuid" nullable:"true"`
+	Title         *string    `json:"title,omitempty" maxLength:"128" nullable:"true"`
+	// Helpers son los subempleados; exigen un encargado (assignee_id).
+	Helpers []TaskHelperInput `json:"helpers,omitempty" maxItems:"20"`
+	// Items es el checklist de esta tarea. Sin el, se copia el de la plantilla
+	// o el de la propiedad.
+	Items      *[]TaskItemInput `json:"items,omitempty" maxItems:"300" nullable:"true"`
+	TemplateID *uuid.UUID       `json:"template_id,omitempty" format:"uuid" nullable:"true" doc:"Plantilla usada: aporta su nombre y su checklist si no vienen aqui."`
 }
 
 // TaskReschedule es el cuerpo de POST /tasks/{id}/reschedule (web: TaskMove).
@@ -198,7 +248,8 @@ type TaskConsumptions struct {
 // TaskCustodyReturn es la declaracion de un articulo en custodia al cerrar.
 type TaskCustodyReturn struct {
 	ItemID   uuid.UUID `json:"item_id" format:"uuid"`
-	Returned float64   `json:"returned" minimum:"0" doc:"Lo que devuelve a la bodega."`
+	Returned float64   `json:"returned" minimum:"0" doc:"Lo que devuelve a la bodega (limpio y sucio)."`
+	Soiled   float64   `json:"soiled,omitempty" minimum:"0" doc:"De lo devuelto, cuanto va sucio a lavanderia (solo lavables)."`
 	Consumed float64   `json:"consumed" minimum:"0" doc:"Lo que gasto (solo consumibles)."`
 	Kept     float64   `json:"kept" minimum:"0" doc:"Lo que se queda para su siguiente tarea."`
 }
@@ -211,4 +262,33 @@ type TaskComplete struct {
 	// Custody es la conciliacion: debe traer cada articulo que tiene en
 	// custodia. Vacio si no tiene nada.
 	Custody []TaskCustodyReturn `json:"custody,omitempty" maxItems:"100"`
+}
+
+// TaskTemplateRead es una tarea comun ya armada.
+type TaskTemplateRead struct {
+	ID         uuid.UUID         `db:"id" json:"id" format:"uuid"`
+	Name       string            `db:"name" json:"name"`
+	Type       string            `db:"kind" json:"type" enum:"checkout_cleaning,deep_cleaning,touch_up,inspection,maintenance"`
+	Priority   string            `db:"priority" json:"priority" enum:"normal,high"`
+	Start      string            `db:"start" json:"start" doc:"HH:MM"`
+	End        string            `db:"end" json:"end" doc:"HH:MM"`
+	Notes      *string           `db:"notes" json:"notes" nullable:"true"`
+	AssigneeID *uuid.UUID        `db:"assignee_id" json:"assignee_id" format:"uuid" nullable:"true" doc:"Encargado sugerido."`
+	Helpers    []TaskHelperInput `db:"helpers" json:"helpers"`
+	Items      []TaskItemInput   `db:"items" json:"items"`
+	TimesUsed  int               `db:"times_used" json:"times_used"`
+	UpdatedAt  time.Time         `db:"updated_at" json:"updated_at"`
+}
+
+// TaskTemplateInput es el cuerpo de POST y PUT /task-templates.
+type TaskTemplateInput struct {
+	Name       string            `json:"name" minLength:"1" maxLength:"128"`
+	Type       string            `json:"type" enum:"checkout_cleaning,deep_cleaning,touch_up,inspection,maintenance"`
+	Priority   string            `json:"priority,omitempty" enum:"normal,high" default:"normal"`
+	Start      string            `json:"start" pattern:"^([01][0-9]|2[0-3]):[0-5][0-9]$" doc:"HH:MM"`
+	End        string            `json:"end" pattern:"^([01][0-9]|2[0-3]):[0-5][0-9]$" doc:"HH:MM"`
+	Notes      *string           `json:"notes,omitempty" maxLength:"2000" nullable:"true"`
+	AssigneeID *uuid.UUID        `json:"assignee_id,omitempty" format:"uuid" nullable:"true"`
+	Helpers    []TaskHelperInput `json:"helpers,omitempty" maxItems:"20"`
+	Items      []TaskItemInput   `json:"items" maxItems:"300"`
 }

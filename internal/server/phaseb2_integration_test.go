@@ -144,7 +144,7 @@ func TestTaskScopeAndLifecycle(t *testing.T) {
 
 	// Cerrar con puntos pendientes falla.
 	closeBody := map[string]any{"lat": 14.6, "lng": -90.5, "custody": []map[string]any{
-		{"item_id": towelID, "returned": 4, "consumed": 0, "kept": 0},
+		{"item_id": towelID, "returned": 4, "soiled": 3, "consumed": 0, "kept": 0},
 		{"item_id": soapID, "returned": 2, "consumed": 3, "kept": 0},
 	}}
 	expect(t, o.do(http.MethodPost, "/api/v1/tasks/"+taskID+"/complete", o.cleaner, closeBody), http.StatusUnprocessableEntity)
@@ -180,13 +180,14 @@ func TestTaskScopeAndLifecycle(t *testing.T) {
 	if len(ov.body["custody"].([]any)) != 0 {
 		t.Errorf("custodia vacia tras cerrar: %v", ov.body["custody"])
 	}
-	totals := map[string]float64{}
+	totals, dirty := map[string]float64{}, map[string]float64{}
 	for _, it := range ov.body["items"].([]any) {
 		m := it.(map[string]any)
 		totals[m["id"].(string)] = m["total"].(float64)
+		dirty[m["id"].(string)] = m["dirty"].(float64)
 	}
-	if totals[towelID] != 9 || totals[soapID] != 7 {
-		t.Errorf("existencias: %v", totals)
+	if totals[towelID] != 6 || dirty[towelID] != 3 || totals[soapID] != 7 {
+		t.Errorf("existencias: %v, sucios: %v", totals, dirty)
 	}
 	expect(t, o.do(http.MethodPatch, "/api/v1/inventory/discrepancies/"+disc[0].(map[string]any)["id"].(string), o.admin,
 		map[string]any{"status": "justified", "note": "Se manchó y se tiró"}), http.StatusNoContent)

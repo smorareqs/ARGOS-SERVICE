@@ -141,9 +141,11 @@ type MeTenant struct {
 	// Marca de la empresa. Sin ella, la web y la app usan la de ARGOS.
 	WordmarkURL *string           `json:"wordmark_url" nullable:"true" doc:"Logo horizontal para la barra superior."`
 	Brand       *branding.Palette `json:"brand" doc:"Colores de la empresa; null = los de ARGOS."`
-	Timezone    string            `json:"timezone"`
-	Currency    string            `json:"currency"`
-	Features    map[string]bool   `json:"features"`
+	// Sonido de los avisos en la app, ya resuelto para esta persona.
+	NotificationSound string          `json:"notification_sound" enum:"argos,brisa,campana,gota,system,silent"`
+	Timezone          string          `json:"timezone"`
+	Currency          string          `json:"currency"`
+	Features          map[string]bool `json:"features"`
 	// Fase 6: estado de la suscripcion y solo lectura.
 	BillingStatus string `json:"billing_status" enum:"trialing,active,past_due,suspended,cancelled"`
 	ReadOnly      bool   `json:"read_only" doc:"true: la empresa solo puede leer hasta ponerse al día (402 en escrituras)."`

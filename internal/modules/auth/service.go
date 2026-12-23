@@ -449,8 +449,9 @@ func (s *Service) Me(ctx context.Context, p Principal) (MeResponse, error) {
 		out.Tenant = &MeTenant{
 			ID: m.TenantID, Name: m.TenantName, LogoURL: s.storage.LogoURL(ctx, m.TenantID, m.TenantLogoKey),
 			WordmarkURL: s.storage.LogoURL(ctx, m.TenantID, m.TenantWordmarkKey), Brand: m.TenantBrand,
-			Timezone: m.TenantTimezone,
-			Currency: strings.TrimSpace(m.TenantCurrency), Features: features,
+			NotificationSound: m.NotificationSound,
+			Timezone:          m.TenantTimezone,
+			Currency:          strings.TrimSpace(m.TenantCurrency), Features: features,
 			BillingStatus: m.TenantBillingStatus, ReadOnly: m.ReadOnly(),
 		}
 		out.Role = &MeRole{Key: m.RoleKey, Name: m.RoleName}
