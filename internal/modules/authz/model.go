@@ -4,6 +4,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/smorareqs/argos-service/internal/core/branding"
 )
 
 // Role es un rol de un tenant (tabla shared.roles). PermissionsVersion sube con
@@ -48,16 +50,19 @@ type Membership struct {
 // MembershipView es una membresia con los datos de su tenant y su rol, lo que
 // necesitan el login y la resolucion del usuario autenticado.
 type MembershipView struct {
-	MembershipID   uuid.UUID        `db:"membership_id"`
-	Status         MembershipStatus `db:"status"`
-	TenantID       uuid.UUID        `db:"tenant_id"`
-	TenantName     string           `db:"tenant_name"`
-	TenantLogoKey  *string          `db:"tenant_logo_key"`
-	TenantSchema   string           `db:"tenant_schema"`
-	TenantActive   bool             `db:"tenant_active"`
-	TenantTimezone string           `db:"tenant_timezone"`
-	TenantCurrency string           `db:"tenant_currency"`
-	TenantFeatures map[string]bool  `db:"tenant_features"`
+	MembershipID  uuid.UUID        `db:"membership_id"`
+	Status        MembershipStatus `db:"status"`
+	TenantID      uuid.UUID        `db:"tenant_id"`
+	TenantName    string           `db:"tenant_name"`
+	TenantLogoKey *string          `db:"tenant_logo_key"`
+	// TenantBrand y TenantWordmarkKey son la marca de la empresa; nil = ARGOS.
+	TenantBrand       *branding.Palette `db:"tenant_brand"`
+	TenantWordmarkKey *string           `db:"tenant_wordmark_key"`
+	TenantSchema      string            `db:"tenant_schema"`
+	TenantActive      bool              `db:"tenant_active"`
+	TenantTimezone    string            `db:"tenant_timezone"`
+	TenantCurrency    string            `db:"tenant_currency"`
+	TenantFeatures    map[string]bool   `db:"tenant_features"`
 	// TenantBillingStatus es el estado de la suscripcion (fase 6).
 	TenantBillingStatus string    `db:"tenant_billing_status"`
 	RoleID              uuid.UUID `db:"role_id"`

@@ -374,7 +374,7 @@ func (s *Service) UpdateSettings(ctx context.Context, actor uuid.UUID, id uuid.U
 		if err != nil {
 			return Tenant{}, err
 		}
-		if err := s.applyLogo(ctx, repo, current, &next, in); err != nil {
+		if err := applyLogos(ctx, repo, current, &next, in); err != nil {
 			return Tenant{}, err
 		}
 		if err := repo.SaveSettings(ctx, next); err != nil {
@@ -382,6 +382,7 @@ func (s *Service) UpdateSettings(ctx context.Context, actor uuid.UUID, id uuid.U
 		}
 		after := s.settingsRead(ctx, next)
 		before.LogoURL, after.LogoURL = nil, nil
+		before.WordmarkURL, after.WordmarkURL = nil, nil
 		if err := audit.Record(ctx, q, audit.Entry{
 			Actor: &actor, Action: "tenant.settings_updated", Entity: "tenant", EntityID: &id,
 			Before: before, After: after,
@@ -396,35 +397,67 @@ func (s *Service) UpdateSettings(ctx context.Context, actor uuid.UUID, id uuid.U
 	return s.settingsRead(ctx, t), nil
 }
 
-func (s *Service) applyLogo(ctx context.Context, repo *Repository, current, next *Tenant, in SettingsUpdate) error {
-	switch {
-	case in.LogoFileID != nil:
-		f, err := readyLogo(ctx, repo, current.ID, *in.LogoFileID)
-		if err != nil {
-			return err
-		}
-		next.LogoKey = &f.S3Key
-	case in.RemoveLogo:
-		next.LogoKey = nil
-	default:
-		return nil
+// applyLogos cambia o quita el logo cuadrado (columna logo_key) y el
+// horizontal (settings.wordmark_key).
+func applyLogos(ctx context.Context, repo *Repository, current, next *Tenant, in SettingsUpdate) error {
+	logo, err := swapLogo(ctx, repo, current.ID, logoChange{
+		kind: "logo", current: current.LogoKey, file: in.LogoFileID, remove: in.RemoveLogo,
+	})
+	if err != nil {
+		return err
 	}
-	if current.LogoKey != nil && (next.LogoKey == nil || *next.LogoKey != *current.LogoKey) {
-		return repo.DiscardFileByKey(ctx, *current.LogoKey)
+	next.LogoKey = logo
+	wordmark, err := swapLogo(ctx, repo, current.ID, logoChange{
+		kind: "wordmark", current: current.wordmarkKey(), file: in.WordmarkFileID, remove: in.RemoveWordmark,
+	})
+	if err != nil {
+		return err
+	}
+	delete(next.Settings, settingWordmark)
+	if wordmark != nil {
+		next.Settings[settingWordmark] = *wordmark
 	}
 	return nil
 }
 
+// logoChange es lo que pide el cliente para uno de los dos logos.
+type logoChange struct {
+	kind    string // kind del archivo; el campo del cuerpo es <kind>_file_id
+	current *string
+	file    *uuid.UUID
+	remove  bool
+}
+
+// swapLogo devuelve la clave S3 que queda y marca el archivo anterior para
+// borrarse.
+func swapLogo(ctx context.Context, repo *Repository, tenantID uuid.UUID, c logoChange) (*string, error) {
+	var next *string
+	switch {
+	case c.file != nil:
+		f, err := readyLogo(ctx, repo, tenantID, c.kind, *c.file)
+		if err != nil {
+			return nil, err
+		}
+		next = &f.S3Key
+	case !c.remove:
+		return c.current, nil
+	}
+	if c.current != nil && (next == nil || *next != *c.current) {
+		return next, repo.DiscardFileByKey(ctx, *c.current)
+	}
+	return next, nil
+}
+
 // readyLogo valida que el archivo sea un logo subido de esta empresa y lo
 // asocia a ella.
-func readyLogo(ctx context.Context, repo *Repository, tenantID, fileID uuid.UUID) (*LogoFile, error) {
+func readyLogo(ctx context.Context, repo *Repository, tenantID uuid.UUID, kind string, fileID uuid.UUID) (*LogoFile, error) {
 	f, err := repo.FileByID(ctx, fileID)
 	if err != nil {
 		return nil, err
 	}
-	if f == nil || f.Status != "ready" || f.Module != "tenant" || f.Kind != "logo" ||
+	if f == nil || f.Status != "ready" || f.Module != "tenant" || f.Kind != kind ||
 		storage.AssertTenantKey(f.S3Key, tenantID) != nil {
-		return nil, ErrInvalidLogoFile.WithField("body.logo_file_id")
+		return nil, ErrInvalidLogoFile.WithField("body." + kind + "_file_id")
 	}
 	return f, repo.AttachFile(ctx, f.ID, "tenant", tenantID)
 }
@@ -444,8 +477,28 @@ func applySettings(t Tenant, in SettingsUpdate) (Tenant, error) {
 	if err := applyTexts(settings, in); err != nil {
 		return Tenant{}, err
 	}
+	if err := applyBrand(settings, in); err != nil {
+		return Tenant{}, err
+	}
 	t.Settings = settings
 	return t, nil
+}
+
+// applyBrand guarda o quita los colores de la empresa.
+func applyBrand(settings map[string]any, in SettingsUpdate) error {
+	switch {
+	case in.Brand != nil:
+		p, err := in.Brand.Normalized("body.brand")
+		if err != nil {
+			return err
+		}
+		settings[settingBrand] = map[string]any{
+			"primary": p.Primary, "accent": p.Accent, "action": p.Action, "background": p.Background,
+		}
+	case in.RemoveBrand:
+		delete(settings, settingBrand)
+	}
+	return nil
 }
 
 // applyIdentity aplica nombre, zona horaria y moneda.
@@ -534,7 +587,8 @@ func (s *Service) settingsRead(ctx context.Context, t Tenant) SettingsRead {
 	}
 	return SettingsRead{
 		Name: t.Name, LegalName: str("legal_name", ""), NIT: str("nit", ""),
-		LogoURL:  s.storage.LogoURL(ctx, t.ID, t.LogoKey),
+		LogoURL:     s.storage.LogoURL(ctx, t.ID, t.LogoKey),
+		WordmarkURL: s.storage.LogoURL(ctx, t.ID, t.wordmarkKey()), Brand: t.brand(),
 		Timezone: t.Timezone, Currency: strings.TrimSpace(t.Currency),
 		CheckinTime: str("checkin_time", defaultCheckin), CheckoutTime: str("checkout_time", defaultCheckout),
 		CheckoutAlarmMinutes: alarm, GuestInstructions: str("guest_instructions", ""),
