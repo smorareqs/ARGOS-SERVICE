@@ -42,7 +42,7 @@ const selectTask = `
 	          AND ((f.entity_type = 'task' AND f.entity_id = t.id)
 	               OR (f.entity_type = 'task_checklist_item'
 	                   AND f.entity_id IN (SELECT id FROM task_checklist_items WHERE task_id = t.id)))) AS photos,
-	       t.started_at, t.finished_at, t.validated_at, t.reservation_id, r.code AS reservation_code,
+	       t.started_at, t.finished_at, t.validated_at, t.ready_at, t.due_at, t.reservation_id, r.code AS reservation_code,
 	       t.maintenance_ticket_id, t.notes, t.completion_notes, t.returned_areas, t.returned_to,
 	       coalesce((SELECT json_agg(json_build_object('item_id', c.item_id, 'item', i.name, 'qty', c.qty, 'unit', i.unit)
 	                                 ORDER BY i.name)
@@ -953,12 +953,15 @@ func (s *Service) checkoutCleaning(ctx context.Context, q database.Querier, tena
 	if len(cleaners) == 1 {
 		assignee = &cleaners[0]
 	}
-	_, err = s.insert(ctx, q, tenantID, newTask{
+	id, err := s.insert(ctx, q, tenantID, newTask{
 		Kind: "checkout_cleaning", PropertyID: propertyID, Date: date, Start: start, End: end, AssigneeID: assignee,
 		Priority: "normal", ReservationID: &reservationID, By: by,
 		Source: map[string]any{"source": "reservation", "reservation_code": code},
 	})
-	return err == nil, err
+	if err != nil {
+		return false, err
+	}
+	return true, setDue(ctx, q, id)
 }
 
 // summary arma "Toallas 2, Jabon 1".

@@ -38,6 +38,7 @@ func (s *Service) Subscribe(bus *events.Bus) {
 	on(tasks.EventLate, s.onTask)
 	on(tasks.EventTeam, s.onTask)
 	on(tasks.EventPartDone, s.onTask)
+	on(tasks.EventReady, s.onTask)
 	// Inventario.
 	on(inventory.EventDiscrepancyOpened, s.onDiscrepancy)
 	on(inventory.EventRestockRequested, s.onRestock)
@@ -179,6 +180,21 @@ func (s *Service) onTask(ctx context.Context, q database.Querier, e events.Event
 		if len(ev.Helper.Areas) > 0 {
 			n.Body += " · " + strings.Join(ev.Helper.Areas, ", ")
 		}
+		n.Channels = []string{ChannelPush, ChannelInApp}
+		notices = append(notices, n)
+	case tasks.EventReady:
+		// Al equipo; sin equipo, a quienes limpian la propiedad (la toma el primero).
+		people := crew
+		if len(people) == 0 {
+			var err error
+			if people, err = Holders(ctx, q, e.TenantID, &t.PropertyID, authz.TasksHousekeeping); err != nil {
+				return err
+			}
+		}
+		n := base
+		n.Recipients, n.Type = people, TypeTaskReady
+		n.Title = "Ya puedes limpiar " + t.PropertyCode
+		n.Body = t.PropertyName + " ya está libre"
 		n.Channels = []string{ChannelPush, ChannelInApp}
 		notices = append(notices, n)
 	case tasks.EventRescheduled:
