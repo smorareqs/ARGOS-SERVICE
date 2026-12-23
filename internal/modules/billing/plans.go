@@ -30,8 +30,8 @@ type Plan struct {
 	Key          string    `json:"key"`
 	Name         string    `json:"name"`
 	Description  string    `json:"description"`
-	PriceMonthly float64   `json:"price_monthly"`
-	PriceYearly  float64   `json:"price_yearly"`
+	PriceMonthly *float64  `json:"price_monthly" nullable:"true" doc:"null = sin definir: no se cobra."`
+	PriceYearly  *float64  `json:"price_yearly" nullable:"true" doc:"null = sin definir: no se cobra."`
 	Currency     string    `json:"currency"`
 	Limits       Limits    `json:"limits"`
 	IsActive     bool      `json:"is_active"`
@@ -41,16 +41,24 @@ type Plan struct {
 	UpdatedAt    time.Time `json:"updated_at"`
 }
 
+// priceIn es el precio del plan en el ciclo; nil = sin definir.
+func (p Plan) priceIn(cycle string) *float64 {
+	if cycle == CycleYearly {
+		return p.PriceYearly
+	}
+	return p.PriceMonthly
+}
+
 // NewPlan es el cuerpo de POST /platform/plans.
 type NewPlan struct {
-	Key          string  `json:"key" minLength:"2" maxLength:"32"`
-	Name         string  `json:"name" minLength:"2" maxLength:"64"`
-	Description  string  `json:"description,omitempty" maxLength:"255"`
-	PriceMonthly float64 `json:"price_monthly" minimum:"0"`
-	PriceYearly  float64 `json:"price_yearly" minimum:"0"`
-	Currency     string  `json:"currency,omitempty" maxLength:"3" doc:"Por defecto GTQ."`
-	Limits       Limits  `json:"limits"`
-	SortOrder    int     `json:"sort_order,omitempty"`
+	Key          string   `json:"key" minLength:"2" maxLength:"32"`
+	Name         string   `json:"name" minLength:"2" maxLength:"64"`
+	Description  string   `json:"description,omitempty" maxLength:"255"`
+	PriceMonthly *float64 `json:"price_monthly,omitempty" nullable:"true" minimum:"0" doc:"Sin precio, el plan no se cobra."`
+	PriceYearly  *float64 `json:"price_yearly,omitempty" nullable:"true" minimum:"0" doc:"Sin precio, el plan no se cobra."`
+	Currency     string   `json:"currency,omitempty" maxLength:"3" doc:"Por defecto GTQ."`
+	Limits       Limits   `json:"limits"`
+	SortOrder    int      `json:"sort_order,omitempty"`
 }
 
 // PlanChanges es el cuerpo de PATCH /platform/plans/{id}.
@@ -59,6 +67,7 @@ type PlanChanges struct {
 	Description  *string  `json:"description,omitempty" maxLength:"255"`
 	PriceMonthly *float64 `json:"price_monthly,omitempty" minimum:"0"`
 	PriceYearly  *float64 `json:"price_yearly,omitempty" minimum:"0"`
+	RemovePrices bool     `json:"remove_prices,omitempty" doc:"true: deja los dos precios sin definir."`
 	Limits       *Limits  `json:"limits,omitempty"`
 	IsActive     *bool    `json:"is_active,omitempty" doc:"false: deja de ofrecerse; quien ya lo tiene lo conserva."`
 	SortOrder    *int     `json:"sort_order,omitempty"`
@@ -155,8 +164,8 @@ func (s *Service) CreatePlan(ctx context.Context, actor uuid.UUID, in NewPlan) (
 		err := q.QueryRow(ctx, `
 			INSERT INTO shared.plans (key, name, description, price_monthly, price_yearly, currency, limits, sort_order)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-			in.Key, strings.TrimSpace(in.Name), strings.TrimSpace(in.Description), round2(in.PriceMonthly),
-			round2(in.PriceYearly), currency, cleanLimits(in.Limits), in.SortOrder).Scan(&id)
+			in.Key, strings.TrimSpace(in.Name), strings.TrimSpace(in.Description), round2Ptr(in.PriceMonthly),
+			round2Ptr(in.PriceYearly), currency, cleanLimits(in.Limits), in.SortOrder).Scan(&id)
 		if pgErr := (*pgconn.PgError)(nil); errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			return Plan{}, ErrPlanKeyTaken.WithField("body.key")
 		}
@@ -192,11 +201,12 @@ func (s *Service) UpdatePlan(ctx context.Context, actor uuid.UUID, id uuid.UUID,
 		if _, err := q.Exec(ctx, `
 			UPDATE shared.plans SET
 			  name = coalesce($2, name), description = coalesce($3, description),
-			  price_monthly = coalesce($4, price_monthly), price_yearly = coalesce($5, price_yearly),
+			  price_monthly = CASE WHEN $9 THEN NULL ELSE coalesce($4, price_monthly) END,
+			  price_yearly = CASE WHEN $9 THEN NULL ELSE coalesce($5, price_yearly) END,
 			  limits = coalesce($6, limits), is_active = coalesce($7, is_active), sort_order = coalesce($8, sort_order),
 			  updated_at = now()
-			WHERE id = $1`, id, trimmedPtr(in.Name), trimmedPtr(in.Description), in.PriceMonthly, in.PriceYearly,
-			in.Limits, in.IsActive, in.SortOrder); err != nil {
+			WHERE id = $1`, id, trimmedPtr(in.Name), trimmedPtr(in.Description), round2Ptr(in.PriceMonthly),
+			round2Ptr(in.PriceYearly), in.Limits, in.IsActive, in.SortOrder, in.RemovePrices); err != nil {
 			return Plan{}, err
 		}
 		after, err := planByID(ctx, q, id)
@@ -208,6 +218,14 @@ func (s *Service) UpdatePlan(ctx context.Context, actor uuid.UUID, id uuid.UUID,
 			Metadata: map[string]any{"key": after.Key, "before": before, "after": after},
 		})
 	})
+}
+
+func round2Ptr(v *float64) *float64 {
+	if v == nil {
+		return nil
+	}
+	r := round2(*v)
+	return &r
 }
 
 func trimmedPtr(s *string) *string {

@@ -6934,21 +6934,25 @@ components:
           minLength: 2
           type: string
         price_monthly:
+          description: Sin precio, el plan no se cobra.
           format: double
           minimum: 0
-          type: number
+          type:
+            - number
+            - "null"
         price_yearly:
+          description: Sin precio, el plan no se cobra.
           format: double
           minimum: 0
-          type: number
+          type:
+            - number
+            - "null"
         sort_order:
           format: int64
           type: integer
       required:
         - key
         - name
-        - price_monthly
-        - price_yearly
         - limits
       type: object
     NotificationPage:
@@ -8211,11 +8215,17 @@ components:
         name:
           type: string
         price_monthly:
+          description: "null = sin definir: no se cobra."
           format: double
-          type: number
+          type:
+            - number
+            - "null"
         price_yearly:
+          description: "null = sin definir: no se cobra."
           format: double
-          type: number
+          type:
+            - number
+            - "null"
         sort_order:
           format: int64
           type: integer
@@ -8264,6 +8274,9 @@ components:
           format: double
           minimum: 0
           type: number
+        remove_prices:
+          description: "true: deja los dos precios sin definir."
+          type: boolean
         sort_order:
           format: int64
           type: integer
@@ -11612,9 +11625,11 @@ components:
         plan_name:
           type: string
         price:
-          description: Precio del plan en el ciclo actual (IVA incluido).
+          description: "Precio del plan en el ciclo actual (IVA incluido). null = sin definir: no se factura."
           format: double
-          type: number
+          type:
+            - number
+            - "null"
         provider:
           type: string
         read_only:
