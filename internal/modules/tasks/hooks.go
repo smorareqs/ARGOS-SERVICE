@@ -210,6 +210,7 @@ func (s *Service) Subscribe(bus *events.Bus) {
 	bus.Subscribe(reservations.EventConfirmed, s.onReservationConfirmed)
 	bus.Subscribe(reservations.EventUpdated, s.onReservationUpdated)
 	bus.Subscribe(reservations.EventCancelled, s.onReservationCancelled)
+	bus.Subscribe(reservations.EventCheckedOut, s.onReservationCheckedOut)
 }
 
 func reservationOf(e events.Event) (reservations.ReservationRead, bool) {
@@ -270,6 +271,9 @@ func (s *Service) onReservationUpdated(ctx context.Context, q database.Querier, 
 			       window_end = CASE WHEN $3::time >= '19:59'::time THEN '23:59'::time ELSE $3::time + interval '4 hours' END,
 			       is_late = false, updated_at = now()
 			WHERE id = $1`, t.ID, r.CheckOutDate, r.CheckOutTime); err != nil {
+			return err
+		}
+		if err := setDue(ctx, q, t.ID); err != nil {
 			return err
 		}
 		task, err := s.byID(ctx, q, t.ID)

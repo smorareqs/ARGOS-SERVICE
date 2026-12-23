@@ -57,8 +57,9 @@ func (s *Service) MarkLate(ctx context.Context, q database.Querier, tenantID uui
 		UPDATE tasks t SET is_late = true, updated_at = now()
 		FROM now_local n
 		WHERE NOT t.is_late AND t.status IN ('pending', 'in_progress', 'returned')
-		  AND ((t.status = 'pending' AND t.scheduled_date + coalesce(t.window_start, '08:00'::time) < n.ts)
-		       OR t.scheduled_date + coalesce(t.window_end, '17:00'::time) < n.ts)
+		  AND CASE WHEN t.due_at IS NOT NULL THEN t.due_at < $1::timestamptz
+		           ELSE (t.status = 'pending' AND t.scheduled_date + coalesce(t.window_start, '08:00'::time) < n.ts)
+		                OR t.scheduled_date + coalesce(t.window_end, '17:00'::time) < n.ts END
 		RETURNING t.id, CASE WHEN t.status = 'pending' AND t.scheduled_date + coalesce(t.window_end, '17:00'::time) >= n.ts
 		                     THEN 'not_started' ELSE 'not_finished' END`, s.now())
 	if err != nil {
