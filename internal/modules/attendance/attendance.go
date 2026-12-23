@@ -71,8 +71,13 @@ type RecordRead struct {
 	EditReason     *string    `db:"edit_reason" json:"edit_reason" nullable:"true"`
 	EditedAt       *time.Time `db:"edited_at" json:"edited_at" nullable:"true"`
 	WorkedMinutes  *int       `db:"worked_minutes" json:"worked_minutes" nullable:"true"`
-	Late           bool       `db:"late" json:"late" doc:"Entro mas de 10 min despues de su horario."`
+	Late           bool       `db:"late" json:"late" doc:"Entro despues de su hora mas la tolerancia de la empresa."`
 	OffSchedule    bool       `db:"off_schedule" json:"off_schedule" doc:"Tiene horario y ese dia no le tocaba."`
+
+	ScheduledStartAt *time.Time     `db:"scheduled_start_at" json:"scheduled_start_at" nullable:"true" doc:"La entrada que le tocaba. null = sin turno, no es el primer marcaje del turno o es anterior a esta funcion."`
+	MinutesLate      *int           `db:"minutes_late" json:"minutes_late" nullable:"true" doc:"Minutos despues de su hora; solo si late."`
+	Justification    *Justification `db:"justification" json:"justification" doc:"Por que llego tarde; null = no la ha justificado."`
+	CanJustify       bool           `db:"-" json:"can_justify" doc:"El colaborador puede justificar (o corregir su justificacion pendiente)."`
 }
 
 // RecordPage es la lista de marcajes (GET /attendance).
@@ -124,7 +129,9 @@ type Month struct {
 	Items         []RecordRead   `json:"items" doc:"Marcajes del mes, los mas nuevos primero."`
 	WorkedMinutes int            `json:"worked_minutes"`
 	DaysWorked    int            `json:"days_worked"`
-	LateCount     int            `json:"late_count"`
+	LateCount     int            `json:"late_count" doc:"Llegadas tarde sin una justificacion aceptada."`
+	ExcusedCount  int            `json:"excused_count" doc:"Llegadas tarde con justificacion aceptada."`
+	GraceMinutes  int            `json:"late_grace_minutes" doc:"Tolerancia de la empresa."`
 	Schedule      []ScheduleSlot `json:"schedule"`
 }
 
@@ -157,16 +164,23 @@ const recordSelect = `
 	       a.clock_in_at, a.clock_out_at, a.in_lat::float8 AS in_lat, a.in_lng::float8 AS in_lng,
 	       a.out_lat::float8 AS out_lat, a.out_lng::float8 AS out_lng, a.in_photo_file_id, a.out_photo_file_id,
 	       a.source, a.autoclosed, a.edit_reason, a.edited_at, a.worked_minutes,
-	       coalesce((SELECT (a.clock_in_at AT TIME ZONE tz.name)::time > min(sc.starts_at) + interval '10 minutes'
+	       coalesce(a.late, (SELECT (a.clock_in_at AT TIME ZONE tz.name)::time > min(sc.starts_at) + interval '10 minutes'
 	                 FROM employee_schedules sc WHERE sc.employee_id = a.employee_id
 	                   AND sc.weekday = extract(dow FROM a.clock_in_at AT TIME ZONE tz.name)), false) AS late,
-	       (EXISTS (SELECT 1 FROM employee_schedules sc WHERE sc.employee_id = a.employee_id)
+	       coalesce(a.off_schedule, EXISTS (SELECT 1 FROM employee_schedules sc WHERE sc.employee_id = a.employee_id)
 	        AND NOT EXISTS (SELECT 1 FROM employee_schedules sc WHERE sc.employee_id = a.employee_id
-	                          AND sc.weekday = extract(dow FROM a.clock_in_at AT TIME ZONE tz.name))) AS off_schedule
+	                          AND sc.weekday = extract(dow FROM a.clock_in_at AT TIME ZONE tz.name))) AS off_schedule,
+	       a.scheduled_start_at,
+	       CASE WHEN a.late THEN floor(extract(epoch FROM a.clock_in_at - a.scheduled_start_at) / 60)::int END AS minutes_late,
+	       CASE WHEN j.id IS NULL THEN NULL ELSE jsonb_build_object('id', j.id, 'reason', j.reason, 'note', j.note, 'status', j.status,
+	            'decided_by_name', du.full_name, 'decided_at', j.decided_at, 'decision_note', j.decision_note,
+	            'created_at', j.created_at) END AS justification
 	FROM attendance_records a
 	CROSS JOIN tz
 	JOIN employees e ON e.id = a.employee_id
-	LEFT JOIN shared.users u ON u.id = e.user_id`
+	LEFT JOIN shared.users u ON u.id = e.user_id
+	LEFT JOIN attendance_justifications j ON j.record_id = a.id
+	LEFT JOIN shared.users du ON du.id = j.decided_by`
 
 func collect(ctx context.Context, q database.Querier, where string, args ...any) ([]RecordRead, error) {
 	rows, err := q.Query(ctx, recordSelect+" "+where, args...)
@@ -232,7 +246,7 @@ func (s *Service) ClockIn(ctx context.Context, actor authz.Actor, in Punch) (Rec
 	if err := checkGPS(in); err != nil {
 		return RecordRead{}, err
 	}
-	return database.InTxValue(ctx, s.db, func(q database.Querier) (RecordRead, error) {
+	return s.own(ctx, func(q database.Querier) (RecordRead, error) {
 		emp, err := employeeOf(ctx, q, actor.UserID)
 		if err != nil {
 			return RecordRead{}, err
@@ -245,6 +259,9 @@ func (s *Service) ClockIn(ctx context.Context, actor authz.Actor, in Punch) (Rec
 			return RecordRead{}, ErrAlreadyIn
 		}
 		if err != nil {
+			return RecordRead{}, err
+		}
+		if err := markLate(ctx, q, id); err != nil {
 			return RecordRead{}, err
 		}
 		if err := claimPhoto(ctx, q, actor, in.PhotoFileID, id); err != nil {
@@ -264,7 +281,7 @@ func (s *Service) ClockOut(ctx context.Context, actor authz.Actor, in Punch) (Re
 	if err := checkGPS(in); err != nil {
 		return RecordRead{}, err
 	}
-	return database.InTxValue(ctx, s.db, func(q database.Querier) (RecordRead, error) {
+	return s.own(ctx, func(q database.Querier) (RecordRead, error) {
 		emp, err := employeeOf(ctx, q, actor.UserID)
 		if err != nil {
 			return RecordRead{}, err
@@ -331,7 +348,11 @@ func (s *Service) Me(ctx context.Context, actor authz.Actor, month string) (Mont
 		if err != nil {
 			return Month{}, err
 		}
+		if out.GraceMinutes, err = graceMinutes(ctx, q); err != nil {
+			return Month{}, err
+		}
 		if len(open) > 0 {
+			open[0].CanJustify = s.canJustify(open[0])
 			out.Open = &open[0]
 		}
 		items, err := collect(ctx, q, `WHERE a.employee_id = $1 AND (a.clock_in_at AT TIME ZONE tz.name)::date BETWEEN $2 AND $3
@@ -340,11 +361,15 @@ func (s *Service) Me(ctx context.Context, actor authz.Actor, month string) (Mont
 			return Month{}, err
 		}
 		days := map[string]bool{}
-		for _, r := range items {
+		for i, r := range items {
+			items[i].CanJustify = s.canJustify(r)
 			if r.WorkedMinutes != nil {
 				out.WorkedMinutes += *r.WorkedMinutes
 			}
-			if r.Late {
+			switch {
+			case r.Late && r.Justification != nil && r.Justification.Status == StatusAccepted:
+				out.ExcusedCount++
+			case r.Late:
 				out.LateCount++
 			}
 			days[r.Date] = true
@@ -378,10 +403,16 @@ func (s *Service) List(ctx context.Context, from, to string, employee *uuid.UUID
 	})
 }
 
-// Day devuelve los marcajes de ese dia (C1 · Equipo hoy del supervisor).
+// Day devuelve los marcajes de ese dia (C1 · Equipo hoy del supervisor). Sin
+// las justificaciones: pueden decir algo personal (salud, familia) y este
+// tablero lo ve mas gente que la que las decide.
 func (s *Service) Day(ctx context.Context, date string) ([]RecordRead, error) {
 	return database.InTxValue(ctx, s.db, func(q database.Querier) ([]RecordRead, error) {
-		return collect(ctx, q, `WHERE (a.clock_in_at AT TIME ZONE tz.name)::date = $1::date ORDER BY a.clock_in_at`, date)
+		list, err := collect(ctx, q, `WHERE (a.clock_in_at AT TIME ZONE tz.name)::date = $1::date ORDER BY a.clock_in_at`, date)
+		for i := range list {
+			list[i].Justification = nil
+		}
+		return list, err
 	})
 }
 
@@ -474,6 +505,9 @@ func (s *Service) Create(ctx context.Context, actor authz.Actor, in ManualCreate
 				return RecordRead{}, err
 			}
 		}
+		if err := markLate(ctx, q, id); err != nil {
+			return RecordRead{}, err
+		}
 		after, err := recordByID(ctx, q, id)
 		if err != nil {
 			return RecordRead{}, err
@@ -527,6 +561,11 @@ func (s *Service) Update(ctx context.Context, actor authz.Actor, id uuid.UUID, i
 		}
 		if err != nil {
 			return RecordRead{}, err
+		}
+		if !clockIn.Equal(before.ClockInAt) {
+			if err := markLate(ctx, q, id); err != nil {
+				return RecordRead{}, err
+			}
 		}
 		after, err := recordByID(ctx, q, id)
 		if err != nil {

@@ -110,6 +110,7 @@ type SettingsRead struct {
 	CheckinTime          string            `json:"checkin_time" doc:"HH:MM"`
 	CheckoutTime         string            `json:"checkout_time" doc:"HH:MM"`
 	CheckoutAlarmMinutes int               `json:"checkout_alarm_minutes"`
+	LateGraceMinutes     int               `json:"late_grace_minutes" doc:"Tolerancia antes de contar una llegada tarde."`
 	GuestInstructions    string            `json:"guest_instructions"`
 	Features             map[string]bool   `json:"features" doc:"Solo lectura: las define el plan contratado."`
 }
@@ -126,6 +127,7 @@ type SettingsUpdate struct {
 	CheckinTime          *string           `json:"checkin_time,omitempty" maxLength:"5"`
 	CheckoutTime         *string           `json:"checkout_time,omitempty" maxLength:"5"`
 	CheckoutAlarmMinutes *int              `json:"checkout_alarm_minutes,omitempty"`
+	LateGraceMinutes     *int              `json:"late_grace_minutes,omitempty" doc:"De 0 a 120."`
 	GuestInstructions    *string           `json:"guest_instructions,omitempty" maxLength:"2000"`
 	LogoFileID           *uuid.UUID        `json:"logo_file_id,omitempty" format:"uuid" doc:"Archivo subido con /files/presign-upload (module tenant, kind logo)."`
 	RemoveLogo           bool              `json:"remove_logo,omitempty"`

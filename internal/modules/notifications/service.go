@@ -48,6 +48,9 @@ const (
 	// Fase 5 (Persona B): marcaje cerrado solo a las 16 h e incentivos por aprobar.
 	TypeAttendanceAutoclosed = "attendance_autoclosed"
 	TypeIncentivePending     = "incentive_pending"
+	// Llegadas tarde: alguien la justifico (a quien decide) y la respuesta.
+	TypeAttendanceJustified = "attendance_justified"
+	TypeAttendanceDecided   = "attendance_justification_decided"
 	// Fase 6 (Persona B): una cerradura no acepto el codigo de una reserva.
 	TypeLockFailed = "lock_failed"
 )
@@ -177,6 +180,8 @@ var Labels = map[string]string{
 
 	TypeAttendanceAutoclosed: "Marcajes sin salida",
 	TypeIncentivePending:     "Incentivos por aprobar",
+	TypeAttendanceJustified:  "Justificaciones de llegadas tarde",
+	TypeAttendanceDecided:    "Respuesta a mis justificaciones",
 
 	TypeLockFailed: "Fallas de cerraduras",
 }

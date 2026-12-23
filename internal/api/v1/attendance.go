@@ -38,6 +38,19 @@ type attendanceUpdateInput struct {
 	ID   uuid.UUID `path:"record_id" format:"uuid"`
 	Body attendance.RecordUpdate
 }
+type justifyInput struct {
+	ID   uuid.UUID `path:"record_id" format:"uuid"`
+	Body attendance.Justify
+}
+type justificationsInput struct {
+	Status string `query:"status" enum:"pending,accepted,rejected" doc:"Vacio = todas."`
+	Limit  int    `query:"limit" minimum:"1" maximum:"500" default:"100"`
+}
+type justificationsOutput struct{ Body attendance.JustificationList }
+type justificationDecideInput struct {
+	ID   uuid.UUID `path:"justification_id" format:"uuid"`
+	Body attendance.JustificationDecide
+}
 
 func registerAttendance(v1 huma.API, svc *attendance.Service, guard *api.Guard) {
 	grp := huma.NewGroup(v1)
@@ -103,6 +116,31 @@ func registerAttendance(v1 huma.API, svc *attendance.Service, guard *api.Guard) 
 		Middlewares: manage, Errors: []int{http.StatusConflict, http.StatusNotFound, http.StatusUnprocessableEntity},
 	}, authed(func(ctx context.Context, p auth.Principal, in *attendanceUpdateInput) (*attendanceRecordOutput, error) {
 		out, err := svc.Update(ctx, p.Actor(), in.ID, in.Body)
+		return &attendanceRecordOutput{Body: out}, err
+	}))
+	huma.Register(grp, huma.Operation{
+		OperationID: "justify-attendance", Method: http.MethodPut, Path: "/attendance/{record_id}/justification", Summary: "Justificar mi llegada tarde",
+		Description: "Solo el propio marcaje, hasta 7 dias despues. Se puede corregir mientras nadie decida. Avisa a quien tenga hr.attendance.review.",
+		Middlewares: own, Errors: []int{http.StatusConflict, http.StatusNotFound, http.StatusUnprocessableEntity},
+	}, authed(func(ctx context.Context, p auth.Principal, in *justifyInput) (*attendanceRecordOutput, error) {
+		out, err := svc.Justify(ctx, p.Actor(), in.ID, in.Body)
+		return &attendanceRecordOutput{Body: out}, err
+	}))
+	review := guard.RequirePermission(authz.HRAttendanceReview)
+	huma.Register(grp, huma.Operation{
+		OperationID: "list-attendance-justifications", Method: http.MethodGet, Path: "/attendance/justifications", Summary: "Llegadas tarde justificadas",
+		Description: "Las mas nuevas primero, con el total por revisar.", Middlewares: review,
+	}, authed(func(ctx context.Context, _ auth.Principal, in *justificationsInput) (*justificationsOutput, error) {
+		out, err := svc.Justifications(ctx, in.Status, in.Limit)
+		return &justificationsOutput{Body: out}, err
+	}))
+	huma.Register(grp, huma.Operation{
+		OperationID: "decide-attendance-justification", Method: http.MethodPost, Path: "/attendance/justifications/{justification_id}/decide",
+		Summary:     "Decidir si la justificación es válida",
+		Description: "409 si ya se decidio y no viene change. Avisa al colaborador.", Middlewares: review,
+		Errors: []int{http.StatusConflict, http.StatusNotFound, http.StatusUnprocessableEntity},
+	}, authed(func(ctx context.Context, p auth.Principal, in *justificationDecideInput) (*attendanceRecordOutput, error) {
+		out, err := svc.DecideJustification(ctx, p.Actor(), in.ID, in.Body)
 		return &attendanceRecordOutput{Body: out}, err
 	}))
 }

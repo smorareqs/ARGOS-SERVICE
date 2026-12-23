@@ -23,6 +23,7 @@ var (
 	ErrInvalidCurrency  = apperr.New(apperr.KindValidation, "La moneda debe ser GTQ o USD.")
 	ErrInvalidTime      = apperr.New(apperr.KindValidation, "La hora debe tener el formato HH:MM.")
 	ErrInvalidAlarm     = apperr.New(apperr.KindValidation, "La alarma debe estar entre 0 y 240 minutos antes de la salida.")
+	ErrInvalidGrace     = apperr.New(apperr.KindValidation, "La tolerancia debe estar entre 0 y 120 minutos.")
 	ErrInvalidLogoFile  = apperr.New(apperr.KindValidation, "Sube el logo de nuevo: el archivo no está listo o no es un logo.")
 	ErrInvalidText      = apperr.New(apperr.KindValidation, "El texto es demasiado largo.")
 	ErrInvalidAdminMail = apperr.New(apperr.KindValidation, "El correo del administrador no es válido.")

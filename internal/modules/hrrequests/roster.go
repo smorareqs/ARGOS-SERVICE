@@ -111,7 +111,7 @@ func (s *Service) Roster(ctx context.Context, actor authz.Actor, from, to, area 
 			return Roster{}, err
 		}
 		sc.markPlannable(people)
-		return s.fill(ctx, q, people, start, end, sc.today)
+		return fill(ctx, q, people, start, end, sc.today)
 	})
 }
 
@@ -144,7 +144,7 @@ func (s *Service) RosterMe(ctx context.Context, actor authz.Actor, from, to stri
 		if len(people) == 0 {
 			return Roster{}, ErrNotEmployee
 		}
-		return s.fill(ctx, q, people, start, end, today)
+		return fill(ctx, q, people, start, end, today)
 	})
 }
 
@@ -167,7 +167,7 @@ func (s *Service) Coworkers(ctx context.Context, actor authz.Actor, date string)
 		if err != nil {
 			return nil, err
 		}
-		r, err := s.fill(ctx, q, people, day, day, sc.today)
+		r, err := fill(ctx, q, people, day, day, sc.today)
 		if err != nil {
 			return nil, err
 		}
@@ -208,7 +208,7 @@ func rosterPeople(ctx context.Context, q database.Querier, where string, from, t
 
 // fill pone a cada persona sus turnos base, los cambios de turno aprobados y
 // las ausencias aprobadas.
-func (s *Service) fill(ctx context.Context, q database.Querier, people []RosterPerson, from, to time.Time, today string) (Roster, error) {
+func fill(ctx context.Context, q database.Querier, people []RosterPerson, from, to time.Time, today string) (Roster, error) {
 	out := Roster{From: from.Format(time.DateOnly), To: to.Format(time.DateOnly), Today: today, People: people}
 	if len(people) == 0 {
 		return out, nil
@@ -246,6 +246,23 @@ func (s *Service) fill(ctx context.Context, q database.Querier, people []RosterP
 		return out, err
 	}
 	return out, applyAbsences(ctx, q, days, ids, from, to)
+}
+
+// DaysOf son los turnos de un colaborador entre dos dias (inclusive) con sus
+// cambios de turno y ausencias aprobadas. defined dice si tiene algun horario
+// (semanal, rotacion o un dia armado o cambiado en el rango).
+func DaysOf(ctx context.Context, q database.Querier, employeeID uuid.UUID, from, to time.Time) (days []RosterDay, defined bool, err error) {
+	r, err := fill(ctx, q, []RosterPerson{{EmployeeID: employeeID}}, from, to, "")
+	if err != nil {
+		return nil, false, err
+	}
+	base, err := employees.BaseShifts(ctx, q, []uuid.UUID{employeeID}, from, to)
+	if err != nil {
+		return nil, false, err
+	}
+	days = r.People[0].Days
+	defined = base[employeeID].Defined || slices.ContainsFunc(days, func(d RosterDay) bool { return d.Source == "plan" || d.Source == "swap" })
+	return days, defined, nil
 }
 
 type swap struct {

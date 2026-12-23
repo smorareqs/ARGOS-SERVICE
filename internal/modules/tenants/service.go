@@ -24,6 +24,7 @@ const (
 	defaultCheckin  = "15:00"
 	defaultCheckout = "11:00"
 	defaultAlarm    = 30
+	defaultGrace    = 10
 )
 
 var hhmm = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
@@ -546,6 +547,12 @@ func applyHours(settings map[string]any, in SettingsUpdate) error {
 		}
 		settings["checkout_alarm_minutes"] = *in.CheckoutAlarmMinutes
 	}
+	if in.LateGraceMinutes != nil {
+		if m := *in.LateGraceMinutes; m < 0 || m > 120 {
+			return ErrInvalidGrace.WithField("body.late_grace_minutes")
+		}
+		settings["late_grace_minutes"] = *in.LateGraceMinutes
+	}
 	return nil
 }
 
@@ -579,11 +586,14 @@ func (s *Service) settingsRead(ctx context.Context, t Tenant) SettingsRead {
 		}
 		return fallback
 	}
-	alarm := defaultAlarm
-	if v, ok := t.Settings["checkout_alarm_minutes"].(float64); ok {
-		alarm = int(v)
-	} else if v, ok := t.Settings["checkout_alarm_minutes"].(int); ok {
-		alarm = v
+	num := func(key string, fallback int) int {
+		switch v := t.Settings[key].(type) {
+		case float64:
+			return int(v)
+		case int:
+			return v
+		}
+		return fallback
 	}
 	return SettingsRead{
 		Name: t.Name, LegalName: str("legal_name", ""), NIT: str("nit", ""),
@@ -591,7 +601,8 @@ func (s *Service) settingsRead(ctx context.Context, t Tenant) SettingsRead {
 		WordmarkURL: s.storage.LogoURL(ctx, t.ID, t.wordmarkKey()), Brand: t.brand(),
 		Timezone: t.Timezone, Currency: strings.TrimSpace(t.Currency),
 		CheckinTime: str("checkin_time", defaultCheckin), CheckoutTime: str("checkout_time", defaultCheckout),
-		CheckoutAlarmMinutes: alarm, GuestInstructions: str("guest_instructions", ""),
-		Features: normalizedFeatures(t.Features),
+		CheckoutAlarmMinutes: num("checkout_alarm_minutes", defaultAlarm), LateGraceMinutes: num("late_grace_minutes", defaultGrace),
+		GuestInstructions: str("guest_instructions", ""),
+		Features:          normalizedFeatures(t.Features),
 	}
 }

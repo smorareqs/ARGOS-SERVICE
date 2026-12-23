@@ -261,7 +261,7 @@ func (s *Service) Plan(ctx context.Context, actor authz.Actor, in PlanInput) (Ro
 			return Roster{}, err
 		}
 		sc.markPlannable(rows)
-		return s.fill(ctx, q, rows, lo, hi, sc.today)
+		return fill(ctx, q, rows, lo, hi, sc.today)
 	})
 }
 
@@ -416,6 +416,6 @@ func (s *Service) CopyWeek(ctx context.Context, actor authz.Actor, in CopyWeekIn
 			return Roster{}, err
 		}
 		sc.markPlannable(rows)
-		return s.fill(ctx, q, rows, to, end, sc.today)
+		return fill(ctx, q, rows, to, end, sc.today)
 	})
 }
