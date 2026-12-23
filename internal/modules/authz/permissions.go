@@ -13,6 +13,10 @@ type Permission string
 const (
 	TenantSettings Permission = "tenant.settings"
 	TenantBilling  Permission = "tenant.billing"
+	// Configuracion de la app (fase08.md): por defecto solo Administrador, que
+	// puede dar cada una a otros roles.
+	SettingsAppearance    Permission = "settings.appearance"
+	SettingsNotifications Permission = "settings.notifications"
 
 	UsersRead   Permission = "users.read"
 	UsersManage Permission = "users.manage"
@@ -31,11 +35,15 @@ const (
 	// el permiso de su area ademas del de la accion.
 	TasksHousekeeping Permission = "tasks.housekeeping"
 	TasksMaintenance  Permission = "tasks.maintenance"
+	// Tipos de tarea, foto de antes y despues, y plantillas (fase08.md).
+	TasksTemplates Permission = "tasks.templates"
 
 	InventoryRead      Permission = "inventory.read"
 	InventoryManage    Permission = "inventory.manage"
 	InventoryCheckout  Permission = "inventory.checkout"
 	InventoryReconcile Permission = "inventory.reconcile"
+	// Precio, factura, fecha y lugar de compra (fase08.md).
+	InventoryCosts Permission = "inventory.costs"
 
 	MaintenanceRead    Permission = "maintenance.read"
 	MaintenanceReport  Permission = "maintenance.report"
@@ -65,8 +73,10 @@ const (
 
 	SecurityDashboard Permission = "security.dashboard"
 
-	HRAttendanceOwn      Permission = "hr.attendance.own"
-	HRAttendanceManage   Permission = "hr.attendance.manage"
+	HRAttendanceOwn    Permission = "hr.attendance.own"
+	HRAttendanceManage Permission = "hr.attendance.manage"
+	// Decidir si la justificacion de un marcaje tarde es valida (fase08.md).
+	HRAttendanceReview   Permission = "hr.attendance.review"
 	HRPayrollManage      Permission = "hr.payroll.manage"
 	HRPayrollExport      Permission = "hr.payroll.export"
 	HRDisciplinaryManage Permission = "hr.disciplinary.manage"
@@ -98,12 +108,12 @@ const (
 
 // All es el catalogo completo, en el orden del PRD.
 var All = []Permission{
-	TenantSettings, TenantBilling,
+	TenantSettings, TenantBilling, SettingsAppearance, SettingsNotifications,
 	UsersRead, UsersManage, RolesManage,
 	PropertiesRead, PropertiesManage, PropertiesAccessInfo,
 	TasksRead, TasksManage, TasksAssign, TasksExecute, TasksValidate,
-	TasksHousekeeping, TasksMaintenance,
-	InventoryRead, InventoryManage, InventoryCheckout, InventoryReconcile,
+	TasksHousekeeping, TasksMaintenance, TasksTemplates,
+	InventoryRead, InventoryManage, InventoryCheckout, InventoryReconcile, InventoryCosts,
 	MaintenanceRead, MaintenanceReport, MaintenanceManage, MaintenanceAssign, MaintenanceExecute,
 	ReservationsRead, ReservationsManage, ReservationsCheckin, ReservationsDeparture,
 	GuestsRead, GuestsManage, GuestsDocuments,
@@ -111,7 +121,7 @@ var All = []Permission{
 	ParkingRead, ParkingManage,
 	SharedAreasManage, SharedAreasBook, SharedAreasRead,
 	SecurityDashboard,
-	HRAttendanceOwn, HRAttendanceManage, HRPayrollManage, HRPayrollExport,
+	HRAttendanceOwn, HRAttendanceManage, HRAttendanceReview, HRPayrollManage, HRPayrollExport,
 	HRDisciplinaryManage, HRDisciplinaryOwn,
 	HRSchedulesManage, HRSchedulesTeam, HRRequestsOwn, HRRequestsTeam, HRRequestsManage,
 	HREvaluationsOwn, HREvaluationsTeam, HREvaluationsManage,

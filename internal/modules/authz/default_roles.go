@@ -39,7 +39,7 @@ type SystemRole struct {
 var SystemRoles = []SystemRole{
 	{Key: RoleAdmin, Name: "Administrador", Permissions: without(All, HRDisciplinaryOwn)},
 	{Key: RoleSupervisor, Name: "Supervisor", Permissions: without(All,
-		TenantSettings, TenantBilling,
+		TenantSettings, TenantBilling, SettingsAppearance, SettingsNotifications,
 		UsersManage, RolesManage,
 		PropertiesManage,
 		GuestsManage, GuestsDocuments,
