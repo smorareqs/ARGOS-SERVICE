@@ -51,6 +51,8 @@ const (
 	// Llegadas tarde: alguien la justifico (a quien decide) y la respuesta.
 	TypeAttendanceJustified = "attendance_justified"
 	TypeAttendanceDecided   = "attendance_justification_decided"
+	// TypeAttendanceBreakOver: se acabo el tiempo del desayuno o el almuerzo.
+	TypeAttendanceBreakOver = "attendance_break_over"
 	// Fase 6 (Persona B): una cerradura no acepto el codigo de una reserva.
 	TypeLockFailed = "lock_failed"
 	// Fase 7 (Persona B): solicitudes, cuadro de turnos, cronograma y evaluaciones.
@@ -189,6 +191,7 @@ var Labels = map[string]string{
 	TypeIncentivePending:     "Incentivos por aprobar",
 	TypeAttendanceJustified:  "Justificaciones de llegadas tarde",
 	TypeAttendanceDecided:    "Respuesta a mis justificaciones",
+	TypeAttendanceBreakOver:  "Fin del desayuno o almuerzo",
 
 	TypeLockFailed: "Fallas de cerraduras",
 

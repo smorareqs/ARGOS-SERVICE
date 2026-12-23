@@ -113,6 +113,8 @@ type SettingsRead struct {
 	CheckoutTime         string            `json:"checkout_time" doc:"HH:MM"`
 	CheckoutAlarmMinutes int               `json:"checkout_alarm_minutes"`
 	LateGraceMinutes     int               `json:"late_grace_minutes" doc:"Tolerancia antes de contar una llegada tarde."`
+	BreakfastMinutes     int               `json:"breakfast_minutes" doc:"Tiempo de desayuno del personal; 0 = no se marca."`
+	LunchMinutes         int               `json:"lunch_minutes" doc:"Tiempo de almuerzo del personal; 0 = no se marca."`
 	GuestInstructions    string            `json:"guest_instructions"`
 	Features             map[string]bool   `json:"features" doc:"Solo lectura: las define el plan contratado."`
 }
@@ -130,6 +132,8 @@ type SettingsUpdate struct {
 	CheckoutTime         *string           `json:"checkout_time,omitempty" maxLength:"5"`
 	CheckoutAlarmMinutes *int              `json:"checkout_alarm_minutes,omitempty"`
 	LateGraceMinutes     *int              `json:"late_grace_minutes,omitempty" doc:"De 0 a 120."`
+	BreakfastMinutes     *int              `json:"breakfast_minutes,omitempty" doc:"De 0 a 180."`
+	LunchMinutes         *int              `json:"lunch_minutes,omitempty" doc:"De 0 a 180."`
 	GuestInstructions    *string           `json:"guest_instructions,omitempty" maxLength:"2000"`
 	LogoFileID           *uuid.UUID        `json:"logo_file_id,omitempty" format:"uuid" doc:"Archivo subido con /files/presign-upload (module tenant, kind logo)."`
 	RemoveLogo           bool              `json:"remove_logo,omitempty"`
@@ -146,7 +150,8 @@ type SettingsUpdate struct {
 func (in SettingsUpdate) requires() []authz.Permission {
 	var out []authz.Permission
 	if in.Name != nil || in.LegalName != nil || in.NIT != nil || in.Timezone != nil || in.Currency != nil ||
-		in.CheckinTime != nil || in.CheckoutTime != nil || in.CheckoutAlarmMinutes != nil || in.LateGraceMinutes != nil || in.GuestInstructions != nil {
+		in.CheckinTime != nil || in.CheckoutTime != nil || in.CheckoutAlarmMinutes != nil || in.LateGraceMinutes != nil ||
+		in.BreakfastMinutes != nil || in.LunchMinutes != nil || in.GuestInstructions != nil {
 		out = append(out, authz.TenantSettings)
 	}
 	if in.LogoFileID != nil || in.RemoveLogo || in.WordmarkFileID != nil || in.RemoveWordmark || in.Brand != nil || in.RemoveBrand {

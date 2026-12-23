@@ -26,6 +26,7 @@ const (
 	defaultCheckout = "11:00"
 	defaultAlarm    = 30
 	defaultGrace    = 10
+	defaultBreak    = 30
 )
 
 var hhmm = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
@@ -591,6 +592,15 @@ func applyHours(settings map[string]any, in SettingsUpdate) error {
 		}
 		settings["late_grace_minutes"] = *in.LateGraceMinutes
 	}
+	for key, v := range map[string]*int{"breakfast_minutes": in.BreakfastMinutes, "lunch_minutes": in.LunchMinutes} {
+		if v == nil {
+			continue
+		}
+		if *v < 0 || *v > 180 {
+			return ErrInvalidBreak.WithField("body." + key)
+		}
+		settings[key] = *v
+	}
 	return nil
 }
 
@@ -641,6 +651,7 @@ func (s *Service) settingsRead(ctx context.Context, t Tenant) SettingsRead {
 		Timezone: t.Timezone, Currency: strings.TrimSpace(t.Currency),
 		CheckinTime: str("checkin_time", defaultCheckin), CheckoutTime: str("checkout_time", defaultCheckout),
 		CheckoutAlarmMinutes: num("checkout_alarm_minutes", defaultAlarm), LateGraceMinutes: num("late_grace_minutes", defaultGrace),
+		BreakfastMinutes: num("breakfast_minutes", defaultBreak), LunchMinutes: num("lunch_minutes", defaultBreak),
 		GuestInstructions: str("guest_instructions", ""),
 		Features:          normalizedFeatures(t.Features),
 	}

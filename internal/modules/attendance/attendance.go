@@ -77,6 +77,7 @@ type RecordRead struct {
 	ScheduledStartAt *time.Time     `db:"scheduled_start_at" json:"scheduled_start_at" nullable:"true" doc:"La entrada que le tocaba. null = sin turno, no es el primer marcaje del turno o es anterior a esta funcion."`
 	MinutesLate      *int           `db:"minutes_late" json:"minutes_late" nullable:"true" doc:"Minutos despues de su hora; solo si late."`
 	Justification    *Justification `db:"justification" json:"justification" doc:"Por que llego tarde; null = no la ha justificado."`
+	Breaks           []Break        `db:"breaks" json:"breaks" doc:"Desayuno y almuerzo, en orden."`
 	CanJustify       bool           `db:"-" json:"can_justify" doc:"El colaborador puede justificar (o corregir su justificacion pendiente)."`
 }
 
@@ -132,6 +133,8 @@ type Month struct {
 	LateCount     int            `json:"late_count" doc:"Llegadas tarde sin una justificacion aceptada."`
 	ExcusedCount  int            `json:"excused_count" doc:"Llegadas tarde con justificacion aceptada."`
 	GraceMinutes  int            `json:"late_grace_minutes" doc:"Tolerancia de la empresa."`
+	BreakRules    BreakRules     `json:"break_minutes" doc:"Minutos que da la empresa; 0 = esa pausa no se marca."`
+	BreaksOver    int            `json:"breaks_over_count" doc:"Desayunos y almuerzos del mes que pasaron del tiempo."`
 	Schedule      []ScheduleSlot `json:"schedule"`
 }
 
@@ -174,7 +177,8 @@ const recordSelect = `
 	       CASE WHEN a.late THEN floor(extract(epoch FROM a.clock_in_at - a.scheduled_start_at) / 60)::int END AS minutes_late,
 	       CASE WHEN j.id IS NULL THEN NULL ELSE jsonb_build_object('id', j.id, 'reason', j.reason, 'note', j.note, 'status', j.status,
 	            'decided_by_name', du.full_name, 'decided_at', j.decided_at, 'decision_note', j.decision_note,
-	            'created_at', j.created_at) END AS justification
+	            'created_at', j.created_at) END AS justification,
+	       ` + breaksSelect + `
 	FROM attendance_records a
 	CROSS JOIN tz
 	JOIN employees e ON e.id = a.employee_id
@@ -299,6 +303,9 @@ func (s *Service) ClockOut(ctx context.Context, actor authz.Actor, in Punch) (Re
 		if err != nil {
 			return RecordRead{}, err
 		}
+		if err := settleBreaks(ctx, q, id); err != nil {
+			return RecordRead{}, err
+		}
 		if err := claimPhoto(ctx, q, actor, in.PhotoFileID, id); err != nil {
 			return RecordRead{}, err
 		}
@@ -351,6 +358,9 @@ func (s *Service) Me(ctx context.Context, actor authz.Actor, month string) (Mont
 		if out.GraceMinutes, err = graceMinutes(ctx, q); err != nil {
 			return Month{}, err
 		}
+		if out.BreakRules, err = breakRules(ctx, q); err != nil {
+			return Month{}, err
+		}
 		if len(open) > 0 {
 			open[0].CanJustify = s.canJustify(open[0])
 			out.Open = &open[0]
@@ -371,6 +381,11 @@ func (s *Service) Me(ctx context.Context, actor authz.Actor, month string) (Mont
 				out.ExcusedCount++
 			case r.Late:
 				out.LateCount++
+			}
+			for _, b := range r.Breaks {
+				if b.OverMinutes > 0 {
+					out.BreaksOver++
+				}
 			}
 			days[r.Date] = true
 		}
@@ -508,6 +523,9 @@ func (s *Service) Create(ctx context.Context, actor authz.Actor, in ManualCreate
 		if err := markLate(ctx, q, id); err != nil {
 			return RecordRead{}, err
 		}
+		if err := settleBreaks(ctx, q, id); err != nil {
+			return RecordRead{}, err
+		}
 		after, err := recordByID(ctx, q, id)
 		if err != nil {
 			return RecordRead{}, err
@@ -567,6 +585,9 @@ func (s *Service) Update(ctx context.Context, actor authz.Actor, id uuid.UUID, i
 				return RecordRead{}, err
 			}
 		}
+		if err := settleBreaks(ctx, q, id); err != nil {
+			return RecordRead{}, err
+		}
 		after, err := recordByID(ctx, q, id)
 		if err != nil {
 			return RecordRead{}, err
@@ -581,9 +602,12 @@ func (s *Service) Update(ctx context.Context, actor authz.Actor, id uuid.UUID, i
 
 // --- Trabajo -------------------------------------------------------------------
 
-// HandleJob corre attendance_autoclose: sin empresa encola uno por empresa
+// HandleJob corre attendance_break_over y attendance_autoclose. Este ultimo: sin empresa encola uno por empresa
 // activa; con empresa cierra los marcajes vencidos.
 func (s *Service) HandleJob(ctx context.Context, job jobs.Running) error {
+	if job.Type == JobBreakOver {
+		return s.notifyBreakOver(ctx, job)
+	}
 	if job.Type != JobAutoclose {
 		return fmt.Errorf("trabajo desconocido %s", job.Type)
 	}
@@ -633,6 +657,9 @@ func (s *Service) Autoclose(ctx context.Context, q database.Querier, tenantID uu
 		return 0, err
 	}
 	for _, id := range ids {
+		if err := settleBreaks(ctx, q, id); err != nil {
+			return 0, err
+		}
 		r, err := recordByID(ctx, q, id)
 		if err != nil {
 			return 0, err

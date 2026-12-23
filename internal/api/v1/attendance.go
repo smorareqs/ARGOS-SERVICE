@@ -38,6 +38,7 @@ type attendanceUpdateInput struct {
 	ID   uuid.UUID `path:"record_id" format:"uuid"`
 	Body attendance.RecordUpdate
 }
+type breakStartInput struct{ Body attendance.BreakStart }
 type justifyInput struct {
 	ID   uuid.UUID `path:"record_id" format:"uuid"`
 	Body attendance.Justify
@@ -74,6 +75,22 @@ func registerAttendance(v1 huma.API, svc *attendance.Service, guard *api.Guard) 
 		Errors: []int{http.StatusConflict, http.StatusUnprocessableEntity},
 	}, authed(func(ctx context.Context, p auth.Principal, in *punchInput) (*attendanceRecordOutput, error) {
 		out, err := svc.ClockOut(ctx, p.Actor(), in.Body)
+		return &attendanceRecordOutput{Body: out}, err
+	}))
+	huma.Register(grp, huma.Operation{
+		OperationID: "start-break", Method: http.MethodPost, Path: "/attendance/breaks/start", Summary: "Empezar el desayuno o el almuerzo",
+		Description: "Con la entrada abierta; uno de cada uno por dia. Al cumplirse el tiempo se avisa al colaborador.", Middlewares: own,
+		Errors: []int{http.StatusConflict, http.StatusUnprocessableEntity},
+	}, authed(func(ctx context.Context, p auth.Principal, in *breakStartInput) (*attendanceRecordOutput, error) {
+		out, err := svc.StartBreak(ctx, p.Actor(), in.Body)
+		return &attendanceRecordOutput{Body: out}, err
+	}))
+	huma.Register(grp, huma.Operation{
+		OperationID: "end-break", Method: http.MethodPost, Path: "/attendance/breaks/end", Summary: "Marcar el regreso",
+		Description: "409 si no hay pausa en curso. Si duro menos de un minuto se borra: fue un toque por error.", Middlewares: own,
+		Errors: []int{http.StatusConflict},
+	}, authed(func(ctx context.Context, p auth.Principal, _ *struct{}) (*attendanceRecordOutput, error) {
+		out, err := svc.EndBreak(ctx, p.Actor())
 		return &attendanceRecordOutput{Body: out}, err
 	}))
 	huma.Register(grp, huma.Operation{
