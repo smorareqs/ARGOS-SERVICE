@@ -1,0 +1,67 @@
+{
+  "key": "cleaning_quality",
+  "name": "Calidad de limpieza",
+  "description": "Revisión de una unidad terminada: habitación y sala, baño, cocina, pisos y detalles.",
+  "definition": {
+    "instructions": "Recorre la unidad antes de que entre el huésped y califica lo que ves.",
+    "share_with_employee": false,
+    "asks_property": true,
+    "scale": [
+      { "points": 5, "label": "Perfecto", "description": "Calidad de hotel, impecable." },
+      { "points": 4, "label": "Bueno", "description": "Limpio, con un detalle mínimo que mejorar." },
+      { "points": 3, "label": "Regular", "description": "Pasable, pero olvidó zonas visibles o importantes." },
+      { "points": 2, "label": "Malo", "description": "Suciedad evidente, descuidos graves." },
+      { "points": 1, "label": "Inaceptable", "description": "No se limpió el área o está muy sucia." }
+    ],
+    "sections": [
+      {
+        "id": "habitacion",
+        "title": "Habitación y sala",
+        "items": [
+          { "id": "cama", "type": "rating", "label": "Cama", "help": "Sábanas limpias, estiradas, sin arrugas ni cabellos.", "required": true },
+          { "id": "polvo", "type": "rating", "label": "Polvo", "help": "Muebles, lámparas, mesas de noche y clósets sin polvo.", "required": true },
+          { "id": "orden", "type": "rating", "label": "Orden", "help": "Cojines alineados, control remoto visible y armarios revisados.", "required": true }
+        ]
+      },
+      {
+        "id": "bano",
+        "title": "Baño",
+        "items": [
+          { "id": "inodoro", "type": "rating", "label": "Inodoro", "help": "Desinfectado por dentro y por fuera; base y tapa limpias.", "required": true },
+          { "id": "ducha", "type": "rating", "label": "Ducha y lavabo", "help": "Espejos sin manchas, azulejos sin moho y drenajes limpios.", "required": true },
+          { "id": "montaje", "type": "rating", "label": "Montaje", "help": "Toallas limpias dobladas y papel higiénico nuevo con doblez.", "required": true }
+        ]
+      },
+      {
+        "id": "cocina",
+        "title": "Cocina",
+        "items": [
+          { "id": "electrodomesticos", "type": "rating", "label": "Electrodomésticos", "help": "Microondas y refrigerador limpios por dentro y por fuera.", "required": true },
+          { "id": "vajilla", "type": "rating", "label": "Vajilla y superficies", "help": "Platos lavados y secos, barra sin grasa.", "required": true },
+          { "id": "basura", "type": "rating", "label": "Basura", "help": "Bote vacío, desinfectado y con bolsa nueva.", "required": true }
+        ]
+      },
+      {
+        "id": "general",
+        "title": "Pisos y detalles generales",
+        "items": [
+          { "id": "pisos", "type": "rating", "label": "Pisos", "help": "Aspirados, barridos y trapeados; esquinas libres de pelusas.", "required": true },
+          { "id": "contacto", "type": "rating", "label": "Puntos de contacto", "help": "Manijas de puertas e interruptores sin grasa.", "required": true },
+          { "id": "ambiente", "type": "rating", "label": "Ambiente", "help": "Olor fresco y ventilado al entrar a la propiedad.", "required": true }
+        ]
+      },
+      {
+        "id": "cierre",
+        "title": "Notas",
+        "items": [
+          { "id": "notas", "type": "text", "label": "Notas y comentarios sobre los puntos a corregir", "required": false }
+        ]
+      }
+    ],
+    "bands": [
+      { "min_percent": 90, "label": "Excelente", "detail": "Lista para recibir huéspedes de 5 estrellas.", "tone": "success" },
+      { "min_percent": 70, "label": "Regular", "detail": "Hay detalles que corregir de inmediato.", "tone": "warning" },
+      { "min_percent": 0, "label": "Inaceptable", "detail": "Hay que repetir el trabajo.", "tone": "danger" }
+    ]
+  }
+}

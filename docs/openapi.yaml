@@ -1,5 +1,46 @@
 components:
   schemas:
+    Absence:
+      additionalProperties: false
+      properties:
+        end_time:
+          type:
+            - string
+            - "null"
+        reason:
+          enum:
+            - medical
+            - igss
+            - personal
+            - bereavement
+            - marriage
+            - birth
+            - court
+            - study
+            - other
+          type:
+            - string
+            - "null"
+        request_id:
+          format: uuid
+          type: string
+        start_time:
+          description: Permiso por horas.
+          type:
+            - string
+            - "null"
+        type:
+          enum:
+            - vacation
+            - leave
+          type: string
+      required:
+        - request_id
+        - type
+        - reason
+        - start_time
+        - end_time
+      type: object
     AcceptInvitationRequest:
       additionalProperties: true
       properties:
@@ -356,6 +397,22 @@ components:
         - acknowledged_by_name
         - resolved_at
         - resolved_by_name
+      type: object
+    Approve:
+      additionalProperties: true
+      properties:
+        days:
+          description: Corrige los dias contados (en medios dias).
+          format: double
+          maximum: 90
+          minimum: 0
+          type: number
+        note:
+          maxLength: 1000
+          type: string
+        with_pay:
+          description: "Vacaciones y permisos: con goce de salario."
+          type: boolean
       type: object
     AreaAvailability:
       additionalProperties: false
@@ -1549,6 +1606,24 @@ components:
             - string
             - "null"
       type: object
+    Can:
+      additionalProperties: false
+      properties:
+        approve:
+          type: boolean
+        cancel:
+          type: boolean
+        reject:
+          type: boolean
+        respond:
+          description: Es el compañero y el cambio espera su respuesta.
+          type: boolean
+      required:
+        - approve
+        - reject
+        - cancel
+        - respond
+      type: object
     CategoryCost:
       additionalProperties: false
       properties:
@@ -2023,6 +2098,50 @@ components:
         - items
         - next_cursor
       type: object
+    CopyWeekInput:
+      additionalProperties: true
+      properties:
+        area:
+          description: Solo esta area; sin ella, todas las que arma quien pide.
+          enum:
+            - housekeeping
+            - maintenance
+            - front_desk
+            - security
+            - admin
+            - other
+          type: string
+        from:
+          description: Primer dia de la semana que se copia (normalmente lunes).
+          format: date
+          type: string
+        to:
+          description: Primer dia de la semana destino.
+          format: date
+          type: string
+      required:
+        - from
+        - to
+      type: object
+    Coworker:
+      additionalProperties: false
+      properties:
+        employee_id:
+          format: uuid
+          type: string
+        full_name:
+          type: string
+        position:
+          type: string
+        shift:
+          $ref: "#/components/schemas/Shift"
+          description: null = descansa o esta ausente todo el dia.
+      required:
+        - employee_id
+        - full_name
+        - position
+        - shift
+      type: object
     CustodyItem:
       additionalProperties: false
       properties:
@@ -2484,6 +2603,18 @@ components:
     EmployeeCreate:
       additionalProperties: true
       properties:
+        area:
+          description: Sin valor, la del rol de la persona.
+          enum:
+            - housekeeping
+            - maintenance
+            - front_desk
+            - security
+            - admin
+            - other
+          type:
+            - string
+            - "null"
         document_number:
           description: "DPI: 13 digitos."
           maxLength: 32
@@ -2734,6 +2865,16 @@ components:
     EmployeeRead:
       additionalProperties: false
       properties:
+        area:
+          description: Decide quien aprueba sus solicitudes (fase07.md §2).
+          enum:
+            - housekeeping
+            - maintenance
+            - front_desk
+            - security
+            - admin
+            - other
+          type: string
         created_at:
           format: date-time
           type: string
@@ -2802,6 +2943,9 @@ components:
           type: string
         position:
           type: string
+        rotation:
+          $ref: "#/components/schemas/Rotation"
+          description: null = sin rotacion. Si tiene, manda sobre el horario semanal.
         schedule:
           items:
             $ref: "#/components/schemas/ScheduleBlock"
@@ -2839,13 +2983,156 @@ components:
         - emergency_phone
         - emergency_relation
         - notes
+        - area
         - schedule
+        - rotation
         - created_at
         - updated_at
+      type: object
+    EmployeeRequest:
+      additionalProperties: false
+      properties:
+        can:
+          $ref: "#/components/schemas/Can"
+        created_at:
+          format: date-time
+          type: string
+        days:
+          description: Dias con turno que cubre (medio dia en permisos de hasta 4 h).
+          format: double
+          type: number
+        decided_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        decided_by_name:
+          type:
+            - string
+            - "null"
+        decision_note:
+          type:
+            - string
+            - "null"
+        employee:
+          $ref: "#/components/schemas/Person"
+        end_time:
+          type:
+            - string
+            - "null"
+        ends_on:
+          format: date
+          type: string
+        file_url:
+          description: Constancia, URL firmada (15 min).
+          type:
+            - string
+            - "null"
+        id:
+          format: uuid
+          type: string
+        leave_reason:
+          enum:
+            - medical
+            - igss
+            - personal
+            - bereavement
+            - marriage
+            - birth
+            - court
+            - study
+            - other
+          type:
+            - string
+            - "null"
+        note:
+          type:
+            - string
+            - "null"
+        number:
+          format: int64
+          type: integer
+        peer:
+          $ref: "#/components/schemas/Peer"
+          description: Solo en un cambio de turno; si no, null.
+        peer_date:
+          description: Dia del compañero que el colaborador toma.
+          format: date
+          type:
+            - string
+            - "null"
+        peer_responded_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        start_time:
+          description: Permiso por horas (HH:MM).
+          type:
+            - string
+            - "null"
+        starts_on:
+          description: En un cambio de turno, el dia que el colaborador da.
+          format: date
+          type: string
+        status:
+          enum:
+            - awaiting_peer
+            - pending
+            - approved
+            - rejected
+            - cancelled
+          type: string
+        type:
+          enum:
+            - vacation
+            - leave
+            - shift_swap
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+        with_pay:
+          type:
+            - boolean
+            - "null"
+      required:
+        - id
+        - number
+        - type
+        - status
+        - employee
+        - starts_on
+        - ends_on
+        - start_time
+        - end_time
+        - days
+        - leave_reason
+        - with_pay
+        - peer
+        - peer_date
+        - peer_responded_at
+        - note
+        - decision_note
+        - decided_by_name
+        - decided_at
+        - file_url
+        - created_at
+        - updated_at
+        - can
       type: object
     EmployeeUpdate:
       additionalProperties: true
       properties:
+        area:
+          enum:
+            - housekeeping
+            - maintenance
+            - front_desk
+            - security
+            - admin
+            - other
+          type: string
         document_number:
           maxLength: 32
           type:
@@ -3146,6 +3433,617 @@ components:
             - https://example.com/errors/example
           format: uri
           type: string
+      type: object
+    Evaluation:
+      additionalProperties: false
+      properties:
+        acknowledged_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        acknowledgement_note:
+          type:
+            - string
+            - "null"
+        answers:
+          items:
+            $ref: "#/components/schemas/EvaluationAnswer"
+          type:
+            - array
+            - "null"
+        area:
+          enum:
+            - housekeeping
+            - maintenance
+            - front_desk
+            - security
+            - admin
+            - other
+          type: string
+        can:
+          $ref: "#/components/schemas/EvaluationCan"
+        created_at:
+          format: date-time
+          type: string
+        definition:
+          $ref: "#/components/schemas/EvaluationDefinition"
+          description: El formato tal como estaba al evaluar.
+        employee_id:
+          format: uuid
+          type: string
+        employee_name:
+          type: string
+        evaluated_on:
+          format: date
+          type: string
+        evaluator_id:
+          format: uuid
+          type:
+            - string
+            - "null"
+        evaluator_name:
+          type:
+            - string
+            - "null"
+        id:
+          format: uuid
+          type: string
+        max_score:
+          format: int64
+          type: integer
+        percent:
+          format: int64
+          type: integer
+        position:
+          type: string
+        property_code:
+          type:
+            - string
+            - "null"
+        property_id:
+          format: uuid
+          type:
+            - string
+            - "null"
+        property_name:
+          type:
+            - string
+            - "null"
+        result_label:
+          description: null = el formato no tiene niveles.
+          type:
+            - string
+            - "null"
+        result_tone:
+          enum:
+            - success
+            - warning
+            - danger
+          type:
+            - string
+            - "null"
+        score:
+          format: int64
+          type: integer
+        shared:
+          description: El colaborador la ve y da su acuse.
+          type: boolean
+        template_id:
+          description: null = el formato se borro.
+          format: uuid
+          type:
+            - string
+            - "null"
+        template_name:
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+        user_id:
+          format: uuid
+          type: string
+      required:
+        - definition
+        - answers
+        - id
+        - template_id
+        - template_name
+        - employee_id
+        - user_id
+        - employee_name
+        - position
+        - area
+        - evaluator_id
+        - evaluator_name
+        - property_id
+        - property_code
+        - property_name
+        - evaluated_on
+        - score
+        - max_score
+        - percent
+        - result_label
+        - result_tone
+        - shared
+        - acknowledged_at
+        - acknowledgement_note
+        - created_at
+        - updated_at
+        - can
+      type: object
+    EvaluationAcknowledge:
+      additionalProperties: true
+      properties:
+        note:
+          description: Su comentario, si quiere dejarlo.
+          maxLength: 2000
+          type:
+            - string
+            - "null"
+      type: object
+    EvaluationAnswer:
+      additionalProperties: true
+      properties:
+        item_id:
+          maxLength: 36
+          minLength: 1
+          type: string
+        note:
+          description: Observacion, si el punto la permite.
+          maxLength: 1000
+          type:
+            - string
+            - "null"
+        text:
+          description: text.
+          maxLength: 4000
+          type:
+            - string
+            - "null"
+        value:
+          description: "rating: puntos de la escala; choice: posicion de la opcion desde 0; number: la nota."
+          format: int64
+          type:
+            - integer
+            - "null"
+      required:
+        - item_id
+      type: object
+    EvaluationCan:
+      additionalProperties: false
+      properties:
+        acknowledge:
+          description: Es suya y falta su acuse.
+          type: boolean
+        edit:
+          description: Cambiarla o borrarla.
+          type: boolean
+      required:
+        - edit
+        - acknowledge
+      type: object
+    EvaluationCatalogTemplate:
+      additionalProperties: false
+      properties:
+        adopted:
+          description: La empresa ya tiene un formato que salio de esta plantilla.
+          type: boolean
+        definition:
+          $ref: "#/components/schemas/EvaluationDefinition"
+        description:
+          type: string
+        key:
+          type: string
+        name:
+          type: string
+      required:
+        - key
+        - name
+        - description
+        - definition
+        - adopted
+      type: object
+    EvaluationCreate:
+      additionalProperties: true
+      properties:
+        answers:
+          items:
+            $ref: "#/components/schemas/EvaluationAnswer"
+          maxItems: 400
+          type:
+            - array
+            - "null"
+        employee_id:
+          format: uuid
+          type: string
+        evaluated_on:
+          format: date
+          type: string
+        property_id:
+          description: Solo si el formato la pide (asks_property).
+          format: uuid
+          type:
+            - string
+            - "null"
+        template_id:
+          format: uuid
+          type: string
+      required:
+        - template_id
+        - employee_id
+        - evaluated_on
+        - answers
+      type: object
+    EvaluationDefinition:
+      additionalProperties: true
+      properties:
+        asks_property:
+          description: Pide que unidad se reviso (opcional al evaluar).
+          type: boolean
+        bands:
+          description: Niveles del resultado, de mayor a menor. Vacio = solo puntaje.
+          items:
+            $ref: "#/components/schemas/ResultBand"
+          maxItems: 10
+          type:
+            - array
+            - "null"
+        instructions:
+          description: Se muestra a quien evalua.
+          maxLength: 1000
+          type: string
+        scale:
+          description: De mayor a menor. La usan los puntos rating.
+          items:
+            $ref: "#/components/schemas/ScaleLevel"
+          maxItems: 10
+          minItems: 2
+          type:
+            - array
+            - "null"
+        sections:
+          items:
+            $ref: "#/components/schemas/EvaluationSection"
+          maxItems: 30
+          minItems: 1
+          type:
+            - array
+            - "null"
+        share_with_employee:
+          description: El colaborador la ve y da su acuse. Si es false, es interna.
+          type: boolean
+      required:
+        - scale
+        - sections
+      type: object
+    EvaluationItem:
+      additionalProperties: true
+      properties:
+        allow_note:
+          description: Permite una observacion junto a la respuesta.
+          type: boolean
+        help:
+          maxLength: 500
+          type: string
+        id:
+          description: Estable al editar y unico en el formato. Sin id, lo pone la API.
+          maxLength: 36
+          type: string
+        label:
+          maxLength: 160
+          minLength: 1
+          type: string
+        max:
+          description: number.
+          format: int64
+          maximum: 100
+          minimum: 1
+          type:
+            - integer
+            - "null"
+        min:
+          description: number.
+          format: int64
+          maximum: 100
+          minimum: 0
+          type:
+            - integer
+            - "null"
+        options:
+          description: "choice: opciones, en orden."
+          items:
+            type: string
+          maxItems: 12
+          type:
+            - array
+            - "null"
+        required:
+          description: Un rating opcional sin calificar no cuenta en el maximo.
+          type: boolean
+        rubric:
+          description: "rating: que significa cada valor, en el orden de scale. Vacio = sin descripcion."
+          items:
+            type: string
+          maxItems: 10
+          type:
+            - array
+            - "null"
+        type:
+          enum:
+            - rating
+            - choice
+            - number
+            - text
+          type: string
+      required:
+        - type
+        - label
+      type: object
+    EvaluationPerson:
+      additionalProperties: false
+      properties:
+        area:
+          enum:
+            - housekeeping
+            - maintenance
+            - front_desk
+            - security
+            - admin
+            - other
+          type: string
+        employee_id:
+          format: uuid
+          type: string
+        full_name:
+          type: string
+        last_evaluated:
+          description: Fecha de su ultima evaluacion.
+          format: date
+          type:
+            - string
+            - "null"
+        position:
+          type: string
+        user_id:
+          format: uuid
+          type: string
+      required:
+        - employee_id
+        - user_id
+        - full_name
+        - position
+        - area
+        - last_evaluated
+      type: object
+    EvaluationSection:
+      additionalProperties: true
+      properties:
+        id:
+          description: Estable al editar. Sin id, lo pone la API.
+          maxLength: 36
+          type: string
+        items:
+          items:
+            $ref: "#/components/schemas/EvaluationItem"
+          maxItems: 60
+          minItems: 1
+          type:
+            - array
+            - "null"
+        title:
+          maxLength: 80
+          minLength: 1
+          type: string
+      required:
+        - title
+        - items
+      type: object
+    EvaluationSummary:
+      additionalProperties: false
+      properties:
+        acknowledged_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        acknowledgement_note:
+          type:
+            - string
+            - "null"
+        area:
+          enum:
+            - housekeeping
+            - maintenance
+            - front_desk
+            - security
+            - admin
+            - other
+          type: string
+        can:
+          $ref: "#/components/schemas/EvaluationCan"
+        created_at:
+          format: date-time
+          type: string
+        employee_id:
+          format: uuid
+          type: string
+        employee_name:
+          type: string
+        evaluated_on:
+          format: date
+          type: string
+        evaluator_id:
+          format: uuid
+          type:
+            - string
+            - "null"
+        evaluator_name:
+          type:
+            - string
+            - "null"
+        id:
+          format: uuid
+          type: string
+        max_score:
+          format: int64
+          type: integer
+        percent:
+          format: int64
+          type: integer
+        position:
+          type: string
+        property_code:
+          type:
+            - string
+            - "null"
+        property_id:
+          format: uuid
+          type:
+            - string
+            - "null"
+        property_name:
+          type:
+            - string
+            - "null"
+        result_label:
+          description: null = el formato no tiene niveles.
+          type:
+            - string
+            - "null"
+        result_tone:
+          enum:
+            - success
+            - warning
+            - danger
+          type:
+            - string
+            - "null"
+        score:
+          format: int64
+          type: integer
+        shared:
+          description: El colaborador la ve y da su acuse.
+          type: boolean
+        template_id:
+          description: null = el formato se borro.
+          format: uuid
+          type:
+            - string
+            - "null"
+        template_name:
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+        user_id:
+          format: uuid
+          type: string
+      required:
+        - id
+        - template_id
+        - template_name
+        - employee_id
+        - user_id
+        - employee_name
+        - position
+        - area
+        - evaluator_id
+        - evaluator_name
+        - property_id
+        - property_code
+        - property_name
+        - evaluated_on
+        - score
+        - max_score
+        - percent
+        - result_label
+        - result_tone
+        - shared
+        - acknowledged_at
+        - acknowledgement_note
+        - created_at
+        - updated_at
+        - can
+      type: object
+    EvaluationTemplate:
+      additionalProperties: false
+      properties:
+        catalog_key:
+          description: Plantilla de ARGOS de la que salio; null = propia.
+          type:
+            - string
+            - "null"
+        created_at:
+          format: date-time
+          type: string
+        definition:
+          $ref: "#/components/schemas/EvaluationDefinition"
+        description:
+          type:
+            - string
+            - "null"
+        evaluations_count:
+          format: int64
+          type: integer
+        id:
+          format: uuid
+          type: string
+        name:
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+      required:
+        - id
+        - name
+        - description
+        - catalog_key
+        - definition
+        - evaluations_count
+        - created_at
+        - updated_at
+      type: object
+    EvaluationTemplateInput:
+      additionalProperties: true
+      properties:
+        definition:
+          $ref: "#/components/schemas/EvaluationDefinition"
+        description:
+          maxLength: 500
+          type:
+            - string
+            - "null"
+        name:
+          maxLength: 128
+          minLength: 1
+          type: string
+      required:
+        - name
+        - definition
+      type: object
+    EvaluationUpdate:
+      additionalProperties: true
+      properties:
+        answers:
+          items:
+            $ref: "#/components/schemas/EvaluationAnswer"
+          maxItems: 400
+          type:
+            - array
+            - "null"
+        evaluated_on:
+          format: date
+          type: string
+        property_id:
+          description: Solo si el formato la pide (asks_property).
+          format: uuid
+          type:
+            - string
+            - "null"
+      required:
+        - evaluated_on
+        - answers
       type: object
     EventRead:
       additionalProperties: false
@@ -5117,6 +6015,38 @@ components:
         - created_by_name
         - created_at
       type: object
+    LeaveReason:
+      additionalProperties: false
+      properties:
+        days:
+          description: Dias que da la ley; null = el tiempo necesario o a criterio.
+          format: double
+          type:
+            - number
+            - "null"
+        label:
+          type: string
+        reason:
+          enum:
+            - medical
+            - igss
+            - personal
+            - bereavement
+            - marriage
+            - birth
+            - court
+            - study
+            - other
+          type: string
+        with_pay:
+          description: Con goce de salario por defecto.
+          type: boolean
+      required:
+        - reason
+        - label
+        - with_pay
+        - days
+      type: object
     Limits:
       additionalProperties: false
       properties:
@@ -5402,6 +6332,9 @@ components:
             - suspended
             - cancelled
           type: string
+        brand:
+          $ref: "#/components/schemas/Palette"
+          description: Colores de la empresa; null = los de ARGOS.
         currency:
           type: string
         features:
@@ -5422,10 +6355,17 @@ components:
           type: boolean
         timezone:
           type: string
+        wordmark_url:
+          description: Logo horizontal para la barra superior.
+          type:
+            - string
+            - "null"
       required:
         - id
         - name
         - logo_url
+        - wordmark_url
+        - brand
         - timezone
         - currency
         - features
@@ -6187,6 +7127,23 @@ components:
         - items
         - next_cursor
       type: object
+    PageCoworker:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/Coworker"
+          type:
+            - array
+            - "null"
+        next_cursor:
+          type:
+            - string
+            - "null"
+      required:
+        - items
+        - next_cursor
+      type: object
     PageEmployeeEntry:
       additionalProperties: false
       properties:
@@ -6221,12 +7178,97 @@ components:
         - items
         - next_cursor
       type: object
+    PageEmployeeRequest:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/EmployeeRequest"
+          type:
+            - array
+            - "null"
+        next_cursor:
+          type:
+            - string
+            - "null"
+      required:
+        - items
+        - next_cursor
+      type: object
     PageEntryRead:
       additionalProperties: false
       properties:
         items:
           items:
             $ref: "#/components/schemas/EntryRead"
+          type:
+            - array
+            - "null"
+        next_cursor:
+          type:
+            - string
+            - "null"
+      required:
+        - items
+        - next_cursor
+      type: object
+    PageEvaluationCatalogTemplate:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/EvaluationCatalogTemplate"
+          type:
+            - array
+            - "null"
+        next_cursor:
+          type:
+            - string
+            - "null"
+      required:
+        - items
+        - next_cursor
+      type: object
+    PageEvaluationPerson:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/EvaluationPerson"
+          type:
+            - array
+            - "null"
+        next_cursor:
+          type:
+            - string
+            - "null"
+      required:
+        - items
+        - next_cursor
+      type: object
+    PageEvaluationSummary:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/EvaluationSummary"
+          type:
+            - array
+            - "null"
+        next_cursor:
+          type:
+            - string
+            - "null"
+      required:
+        - items
+        - next_cursor
+      type: object
+    PageEvaluationTemplate:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/EvaluationTemplate"
           type:
             - array
             - "null"
@@ -6312,6 +7354,23 @@ components:
         items:
           items:
             $ref: "#/components/schemas/KeyRead"
+          type:
+            - array
+            - "null"
+        next_cursor:
+          type:
+            - string
+            - "null"
+      required:
+        - items
+        - next_cursor
+      type: object
+    PageLeaveReason:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/LeaveReason"
           type:
             - array
             - "null"
@@ -6476,6 +7535,23 @@ components:
         - items
         - next_cursor
       type: object
+    PageShiftTemplate:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/ShiftTemplate"
+          type:
+            - array
+            - "null"
+        next_cursor:
+          type:
+            - string
+            - "null"
+      required:
+        - items
+        - next_cursor
+      type: object
     PageSubscriptionRead:
       additionalProperties: false
       properties:
@@ -6578,6 +7654,31 @@ components:
         - items
         - next_cursor
       type: object
+    Palette:
+      additionalProperties: false
+      properties:
+        accent:
+          description: "Detalles: indicadores, foco y graficos. No se usa para texto."
+          maxLength: 7
+          type: string
+        action:
+          description: Boton principal (con texto blanco) y enlaces. Contraste de 4.5:1 o mas sobre blanco.
+          maxLength: 7
+          type: string
+        background:
+          description: "Fondo de las pantallas: un tono claro."
+          maxLength: 7
+          type: string
+        primary:
+          description: Titulos, texto fuerte e iconos. Contraste de 4.5:1 o mas sobre blanco.
+          maxLength: 7
+          type: string
+      required:
+        - primary
+        - accent
+        - action
+        - background
+      type: object
     ParticipantAdd:
       additionalProperties: true
       properties:
@@ -6586,6 +7687,33 @@ components:
           type: string
       required:
         - user_id
+      type: object
+    Peer:
+      additionalProperties: false
+      properties:
+        full_name:
+          type: string
+        id:
+          format: uuid
+          type: string
+        user_id:
+          format: uuid
+          type: string
+      required:
+        - id
+        - user_id
+        - full_name
+      type: object
+    PeerResponse:
+      additionalProperties: true
+      properties:
+        accept:
+          type: boolean
+        note:
+          maxLength: 1000
+          type: string
+      required:
+        - accept
       type: object
     PeopleSet:
       additionalProperties: true
@@ -6821,6 +7949,36 @@ components:
         - has_export
         - created_at
         - updated_at
+      type: object
+    Person:
+      additionalProperties: false
+      properties:
+        area:
+          enum:
+            - housekeeping
+            - maintenance
+            - front_desk
+            - security
+            - admin
+            - other
+          type: string
+        full_name:
+          type: string
+        id:
+          description: Id de la ficha laboral.
+          format: uuid
+          type: string
+        position:
+          type: string
+        user_id:
+          format: uuid
+          type: string
+      required:
+        - id
+        - user_id
+        - full_name
+        - position
+        - area
       type: object
     PersonMetrics:
       additionalProperties: false
@@ -7144,6 +8302,60 @@ components:
       required:
         - name
         - frequency_days
+      type: object
+    PlanDay:
+      additionalProperties: true
+      properties:
+        date:
+          format: date
+          type: string
+        employee_id:
+          format: uuid
+          type: string
+        ends_at:
+          description: Menor o igual que la entrada = termina al dia siguiente.
+          pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+          type: string
+        kind:
+          description: shift trabaja; rest descanso; leave permiso; holiday asueto; clear quita lo armado y vuelve a su rotacion u horario semanal.
+          enum:
+            - shift
+            - rest
+            - leave
+            - holiday
+            - clear
+          type: string
+        note:
+          description: Nota corta de la celda ("repone 3 horas").
+          maxLength: 120
+          type: string
+        shift_template_id:
+          description: Turno de la leyenda (solo en shift).
+          format: uuid
+          type: string
+        starts_at:
+          description: Otro horario ese dia, HH:MM (solo en shift, junto con ends_at). Sin turno de la leyenda, es obligatorio.
+          pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+          type: string
+      required:
+        - employee_id
+        - date
+        - kind
+      type: object
+    PlanInput:
+      additionalProperties: true
+      properties:
+        days:
+          description: Celdas que cambian (si se repite persona y dia, vale la ultima).
+          items:
+            $ref: "#/components/schemas/PlanDay"
+          maxItems: 500
+          minItems: 1
+          type:
+            - array
+            - "null"
+      required:
+        - days
       type: object
     PlanRead:
       additionalProperties: false
@@ -8247,6 +9459,17 @@ components:
         - refresh_token
         - expires_in
       type: object
+    Reject:
+      additionalProperties: true
+      properties:
+        note:
+          description: Motivo; lo ve el colaborador.
+          maxLength: 1000
+          minLength: 3
+          type: string
+      required:
+        - note
+      type: object
     ReportTotals:
       additionalProperties: false
       properties:
@@ -8267,6 +9490,66 @@ components:
         - cleanings
         - tickets
         - avg_resolution_hours
+      type: object
+    RequestCreate:
+      additionalProperties: true
+      properties:
+        employee_id:
+          description: Solo con hr.requests.manage; por defecto, quien pide.
+          format: uuid
+          type: string
+        end_time:
+          description: "Permiso por horas: salida."
+          pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+          type: string
+        ends_on:
+          description: Por defecto, el mismo dia. No va en un cambio de turno.
+          format: date
+          type: string
+        file_id:
+          description: "Constancia: archivo hr_requests/attachment ya subido por quien pide."
+          format: uuid
+          type: string
+        leave_reason:
+          enum:
+            - medical
+            - igss
+            - personal
+            - bereavement
+            - marriage
+            - birth
+            - court
+            - study
+            - other
+          type: string
+        note:
+          maxLength: 1000
+          type: string
+        peer_date:
+          description: "Cambio de turno: el dia del compañero que tomas (puede ser el mismo)."
+          format: date
+          type: string
+        peer_employee_id:
+          description: "Cambio de turno: el compañero (de tu misma area)."
+          format: uuid
+          type: string
+        start_time:
+          description: "Permiso por horas: entrada."
+          pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+          type: string
+        starts_on:
+          description: En un cambio de turno, el dia que das.
+          format: date
+          type: string
+        type:
+          enum:
+            - vacation
+            - leave
+            - shift_swap
+          type: string
+      required:
+        - type
+        - starts_on
       type: object
     ReservationConfirm:
       additionalProperties: true
@@ -9005,6 +10288,32 @@ components:
         - item_name
         - qty
       type: object
+    ResultBand:
+      additionalProperties: true
+      properties:
+        detail:
+          maxLength: 200
+          type: string
+        label:
+          maxLength: 64
+          minLength: 1
+          type: string
+        min_percent:
+          format: int64
+          maximum: 100
+          minimum: 0
+          type: integer
+        tone:
+          enum:
+            - success
+            - warning
+            - danger
+          type: string
+      required:
+        - min_percent
+        - label
+        - tone
+      type: object
     RoleChange:
       additionalProperties: true
       properties:
@@ -9098,6 +10407,227 @@ components:
         scoped:
           type: boolean
       type: object
+    Roster:
+      additionalProperties: false
+      properties:
+        from:
+          format: date
+          type: string
+        people:
+          items:
+            $ref: "#/components/schemas/RosterPerson"
+          type:
+            - array
+            - "null"
+        to:
+          format: date
+          type: string
+        today:
+          format: date
+          type: string
+      required:
+        - from
+        - to
+        - today
+        - people
+      type: object
+    RosterDay:
+      additionalProperties: false
+      properties:
+        absence:
+          $ref: "#/components/schemas/Absence"
+          description: null = sin ausencia aprobada.
+        date:
+          format: date
+          type: string
+        kind:
+          description: shift trabaja; rest descanso; leave permiso y holiday asueto (estos dos, solo si se armaron a mano).
+          enum:
+            - shift
+            - rest
+            - leave
+            - holiday
+          type: string
+        note:
+          description: Nota de la celda armada a mano ("repone 3 horas").
+          type:
+            - string
+            - "null"
+        shift:
+          $ref: "#/components/schemas/Shift"
+          description: null = no trabaja ese dia (ver kind).
+        source:
+          description: plan = armado a mano en el cuadro.
+          enum:
+            - weekly
+            - rotation
+            - plan
+            - swap
+          type: string
+      required:
+        - date
+        - shift
+        - kind
+        - note
+        - source
+        - absence
+      type: object
+    RosterPerson:
+      additionalProperties: false
+      properties:
+        area:
+          enum:
+            - housekeeping
+            - maintenance
+            - front_desk
+            - security
+            - admin
+            - other
+          type: string
+        can_plan:
+          description: Quien pide puede armar sus dias (hr.schedules.manage, o hr.schedules.team de su area).
+          type: boolean
+        days:
+          items:
+            $ref: "#/components/schemas/RosterDay"
+          type:
+            - array
+            - "null"
+        employee_id:
+          format: uuid
+          type: string
+        full_name:
+          type: string
+        mode:
+          enum:
+            - weekly
+            - rotating
+          type: string
+        position:
+          type: string
+        user_id:
+          format: uuid
+          type: string
+      required:
+        - employee_id
+        - user_id
+        - full_name
+        - position
+        - area
+        - mode
+        - can_plan
+        - days
+      type: object
+    Rotation:
+      additionalProperties: false
+      properties:
+        cycle_days:
+          format: int64
+          type: integer
+        slots:
+          description: Un turno por dia del ciclo; null = descanso.
+          items:
+            type:
+              - string
+              - "null"
+          type:
+            - array
+            - "null"
+        starts_on:
+          description: Dia 1 del ciclo.
+          format: date
+          type: string
+      required:
+        - starts_on
+        - cycle_days
+        - slots
+      type: object
+    RotationSet:
+      additionalProperties: true
+      properties:
+        slots:
+          description: El ciclo completo, un elemento por dia (null = descanso).
+          items:
+            type:
+              - string
+              - "null"
+          maxItems: 56
+          minItems: 1
+          type:
+            - array
+            - "null"
+        starts_on:
+          format: date
+          type: string
+      required:
+        - starts_on
+        - slots
+      type: object
+    ScaleLevel:
+      additionalProperties: true
+      properties:
+        description:
+          maxLength: 200
+          type: string
+        label:
+          maxLength: 40
+          type: string
+        points:
+          format: int64
+          maximum: 100
+          minimum: 0
+          type: integer
+      required:
+        - points
+      type: object
+    Schedule:
+      additionalProperties: false
+      properties:
+        from:
+          format: date
+          type: string
+        items:
+          description: Por fecha; en el mismo dia, primero lo vencido y las ordenes.
+          items:
+            $ref: "#/components/schemas/ScheduleItem"
+          type:
+            - array
+            - "null"
+        to:
+          format: date
+          type: string
+        today:
+          format: date
+          type: string
+        unscheduled:
+          description: Incidencias abiertas o asignadas sin dia (las 100 mas urgentes).
+          items:
+            $ref: "#/components/schemas/TicketRead"
+          type:
+            - array
+            - "null"
+      required:
+        - from
+        - to
+        - today
+        - items
+        - unscheduled
+      type: object
+    ScheduleAsset:
+      additionalProperties: false
+      properties:
+        category:
+          type: string
+        id:
+          format: uuid
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - name
+        - category
+      type: object
     ScheduleBlock:
       additionalProperties: true
       properties:
@@ -9118,6 +10648,100 @@ components:
         - weekday
         - starts_at
         - ends_at
+      type: object
+    ScheduleItem:
+      additionalProperties: false
+      properties:
+        asset:
+          $ref: "#/components/schemas/ScheduleAsset"
+          description: null si no es de un activo.
+        assignee:
+          $ref: "#/components/schemas/ScheduleRef"
+          description: null = sin asignar.
+        building_name:
+          type:
+            - string
+            - "null"
+        date:
+          format: date
+          type: string
+        frequency_days:
+          description: Solo en planes.
+          format: int64
+          type:
+            - integer
+            - "null"
+        id:
+          description: Id del plan o del ticket.
+          format: uuid
+          type: string
+        kind:
+          enum:
+            - plan
+            - ticket
+          type: string
+        overdue:
+          description: La fecha ya paso y sigue pendiente.
+          type: boolean
+        plan_id:
+          format: uuid
+          type:
+            - string
+            - "null"
+        property_code:
+          type:
+            - string
+            - "null"
+        status:
+          description: "Plan: ok, upcoming, overdue. Ticket: su estado."
+          type: string
+        ticket_number:
+          format: int64
+          type:
+            - integer
+            - "null"
+        title:
+          type: string
+        urgency:
+          enum:
+            - low
+            - medium
+            - high
+            - critical
+          type:
+            - string
+            - "null"
+        vendor:
+          $ref: "#/components/schemas/ScheduleRef"
+          description: null = sin proveedor.
+      required:
+        - kind
+        - id
+        - date
+        - title
+        - status
+        - overdue
+        - urgency
+        - asset
+        - property_code
+        - building_name
+        - assignee
+        - vendor
+        - plan_id
+        - ticket_number
+        - frequency_days
+      type: object
+    ScheduleRef:
+      additionalProperties: false
+      properties:
+        id:
+          format: uuid
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - name
       type: object
     ScheduleSet:
       additionalProperties: true
@@ -9496,6 +11120,9 @@ components:
     SettingsRead:
       additionalProperties: false
       properties:
+        brand:
+          $ref: "#/components/schemas/Palette"
+          description: Colores de la empresa; null = los de ARGOS.
         checkin_time:
           description: HH:MM
           type: string
@@ -9526,11 +11153,18 @@ components:
           type: string
         timezone:
           type: string
+        wordmark_url:
+          description: Logo horizontal para la barra superior.
+          type:
+            - string
+            - "null"
       required:
         - name
         - legal_name
         - nit
         - logo_url
+        - wordmark_url
+        - brand
         - timezone
         - currency
         - checkin_time
@@ -9542,6 +11176,9 @@ components:
     SettingsUpdate:
       additionalProperties: true
       properties:
+        brand:
+          $ref: "#/components/schemas/Palette"
+          description: Los cuatro colores juntos.
         checkin_time:
           maxLength: 5
           type: string
@@ -9570,10 +11207,134 @@ components:
         nit:
           maxLength: 32
           type: string
+        remove_brand:
+          description: "true: vuelve a los colores de ARGOS."
+          type: boolean
         remove_logo:
+          type: boolean
+        remove_wordmark:
           type: boolean
         timezone:
           maxLength: 64
+          type: string
+        wordmark_file_id:
+          description: Archivo subido con /files/presign-upload (module tenant, kind wordmark).
+          format: uuid
+          type: string
+      type: object
+    Shift:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        color:
+          type: string
+        crosses_midnight:
+          type: boolean
+        ends_at:
+          type: string
+        label:
+          type: string
+        starts_at:
+          type: string
+        template_id:
+          format: uuid
+          type:
+            - string
+            - "null"
+      required:
+        - template_id
+        - label
+        - code
+        - color
+        - starts_at
+        - ends_at
+        - crosses_midnight
+      type: object
+    ShiftTemplate:
+      additionalProperties: false
+      properties:
+        code:
+          description: Sigla corta para el cuadro (M, T, N, 24).
+          type: string
+        color:
+          enum:
+            - sun
+            - sky
+            - night
+            - teal
+            - terracotta
+            - sage
+            - sand
+            - aqua
+            - olive
+            - slate
+          type: string
+        crosses_midnight:
+          type: boolean
+        ends_at:
+          description: HH:MM; menor o igual que el inicio = cruza la medianoche.
+          type: string
+        hours:
+          format: double
+          type: number
+        id:
+          format: uuid
+          type: string
+        is_active:
+          type: boolean
+        name:
+          type: string
+        people_count:
+          description: Colaboradores con este turno en su rotacion.
+          format: int64
+          type: integer
+        starts_at:
+          description: HH:MM.
+          type: string
+      required:
+        - id
+        - name
+        - code
+        - starts_at
+        - ends_at
+        - color
+        - is_active
+        - crosses_midnight
+        - hours
+        - people_count
+      type: object
+    ShiftTemplateInput:
+      additionalProperties: true
+      properties:
+        code:
+          maxLength: 4
+          minLength: 1
+          type: string
+        color:
+          enum:
+            - sun
+            - sky
+            - night
+            - teal
+            - terracotta
+            - sage
+            - sand
+            - aqua
+            - olive
+            - slate
+          type: string
+        ends_at:
+          pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+          type: string
+        is_active:
+          type: boolean
+        name:
+          maxLength: 48
+          minLength: 2
+          type: string
+        starts_at:
+          pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
           type: string
       type: object
     Sources:
@@ -11270,6 +13031,12 @@ components:
           type:
             - string
             - "null"
+        scheduled_for:
+          description: Dia en que va la persona o el proveedor (cronograma).
+          format: date
+          type:
+            - string
+            - "null"
         status:
           enum:
             - open
@@ -11332,6 +13099,7 @@ components:
         - vendor_id
         - vendor_name
         - task_id
+        - scheduled_for
         - resolution
         - cost
         - photos_count
@@ -11358,7 +13126,7 @@ components:
           type: string
         data:
           additionalProperties: {}
-          description: "Segun el tipo: assignee_name, vendor_name, note, reason, resolution, cost, fields."
+          description: "Segun el tipo: assignee_name, vendor_name, scheduled_for, note, reason, resolution, cost, fields."
           type: object
         id:
           format: uuid
@@ -11368,6 +13136,7 @@ components:
             - created
             - updated
             - assigned
+            - scheduled
             - started
             - resolved
             - closed
@@ -11486,6 +13255,12 @@ components:
           type:
             - string
             - "null"
+        scheduled_for:
+          description: Dia en que va la persona o el proveedor (cronograma).
+          format: date
+          type:
+            - string
+            - "null"
         status:
           enum:
             - open
@@ -11546,6 +13321,7 @@ components:
         - vendor_id
         - vendor_name
         - task_id
+        - scheduled_for
         - resolution
         - cost
         - photos_count
@@ -11587,6 +13363,28 @@ components:
           type: string
       required:
         - resolution
+      type: object
+    TicketSchedule:
+      additionalProperties: true
+      properties:
+        assignee_id:
+          description: Si viene (o vendor_id), tambien asigna.
+          format: uuid
+          type: string
+        date:
+          description: null lo saca del cronograma.
+          format: date
+          type:
+            - string
+            - "null"
+        note:
+          maxLength: 500
+          type: string
+        vendor_id:
+          format: uuid
+          type: string
+      required:
+        - date
       type: object
     TicketUpdate:
       additionalProperties: true
@@ -11804,6 +13602,52 @@ components:
       required:
         - user_id
         - property_ids
+      type: object
+    VacationBalance:
+      additionalProperties: false
+      properties:
+        available:
+          format: double
+          type: number
+        earned:
+          description: Dias ganados en los periodos que cuentan (hasta 5).
+          format: double
+          type: number
+        employee_id:
+          format: uuid
+          type: string
+        hire_date:
+          format: date
+          type: string
+        next_on:
+          description: Cuando suma el siguiente periodo.
+          format: date
+          type: string
+        pending:
+          description: En solicitudes que esperan aprobacion.
+          format: double
+          type: number
+        per_year:
+          format: double
+          type: number
+        taken:
+          description: Aprobados (ya gozados o por gozar).
+          format: double
+          type: number
+        years:
+          description: Años de servicio cumplidos.
+          format: int64
+          type: integer
+      required:
+        - employee_id
+        - hire_date
+        - years
+        - per_year
+        - earned
+        - taken
+        - pending
+        - available
+        - next_on
       type: object
     VendorCreate:
       additionalProperties: true
@@ -15028,7 +16872,7 @@ paths:
         - disciplina
   /api/v1/employees:
     get:
-      description: Con users.manage o con permisos de RRHH (nomina, disciplina, asistencia), que eligen colaboradores.
+      description: Con users.manage o con permisos de RRHH (nomina, disciplina, asistencia, turnos, solicitudes), que eligen colaboradores.
       operationId: list-employees
       parameters:
         - description: Solo la ficha de esta persona.
@@ -15174,6 +17018,93 @@ paths:
       summary: Editar la ficha laboral
       tags:
         - colaboradores
+  /api/v1/employees/{employee_id}/rotation:
+    delete:
+      description: Vuelve a valer el horario semanal.
+      operationId: delete-employee-rotation
+      parameters:
+        - in: path
+          name: employee_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmployeeRead"
+          description: OK
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Quitar la rotacion
+      tags:
+        - colaboradores
+    put:
+      description: slots es el ciclo completo (1 a 56 dias), un turno por dia o null para descanso, desde starts_on. Reemplaza la anterior.
+      operationId: set-employee-rotation
+      parameters:
+        - in: path
+          name: employee_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RotationSet"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmployeeRead"
+          description: OK
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Rotacion de turnos
+      tags:
+        - colaboradores
   /api/v1/employees/{employee_id}/schedule:
     put:
       description: Reemplaza todos los bloques.
@@ -15221,6 +17152,517 @@ paths:
       summary: Horario semanal
       tags:
         - colaboradores
+  /api/v1/evaluation-catalog:
+    get:
+      description: Formatos listos para copiar; adopted marca los que la empresa ya tiene.
+      operationId: list-evaluation-catalog
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageEvaluationCatalogTemplate"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Plantillas de ARGOS
+      tags:
+        - evaluaciones
+  /api/v1/evaluation-catalog/{key}/adopt:
+    post:
+      description: La copia a los formatos de la empresa, donde se puede editar.
+      operationId: adopt-evaluation-template
+      parameters:
+        - in: path
+          name: key
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EvaluationTemplate"
+          description: Created
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Usar una plantilla de ARGOS
+      tags:
+        - evaluaciones
+  /api/v1/evaluation-templates:
+    get:
+      operationId: list-evaluation-templates
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageEvaluationTemplate"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Formatos de la empresa
+      tags:
+        - evaluaciones
+    post:
+      operationId: create-evaluation-template
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EvaluationTemplateInput"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EvaluationTemplate"
+          description: Created
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Nuevo formato
+      tags:
+        - evaluaciones
+  /api/v1/evaluation-templates/{template_id}:
+    delete:
+      description: Las evaluaciones hechas quedan.
+      operationId: delete-evaluation-template
+      parameters:
+        - in: path
+          name: template_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Borrar un formato
+      tags:
+        - evaluaciones
+    put:
+      description: Lo reemplaza completo. Las evaluaciones hechas conservan el formato con que se hicieron.
+      operationId: update-evaluation-template
+      parameters:
+        - in: path
+          name: template_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EvaluationTemplateInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EvaluationTemplate"
+          description: OK
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Editar un formato
+      tags:
+        - evaluaciones
+  /api/v1/evaluations:
+    get:
+      description: La mas reciente primero, sin formato ni respuestas. Con .own, las propias que se compartieron; con .team, las de su area; con .manage, todas. Nadie ve una interna sobre si mismo.
+      operationId: list-evaluations
+      parameters:
+        - explode: false
+          in: query
+          name: employee_id
+          schema:
+            format: uuid
+            type: string
+        - explode: false
+          in: query
+          name: template_id
+          schema:
+            format: uuid
+            type: string
+        - description: Solo las mias (app).
+          explode: false
+          in: query
+          name: mine
+          schema:
+            description: Solo las mias (app).
+            type: boolean
+        - description: Solo las que esperan acuse.
+          explode: false
+          in: query
+          name: pending
+          schema:
+            description: Solo las que esperan acuse.
+            type: boolean
+        - explode: false
+          in: query
+          name: cursor
+          schema:
+            maxLength: 512
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            format: int64
+            maximum: 500
+            minimum: 0
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageEvaluationSummary"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Evaluaciones
+      tags:
+        - evaluaciones
+    post:
+      description: Guarda copia del formato y calcula el puntaje. Si el formato se comparte, publica evaluation.shared. Un error en una respuesta viene en body.answers.<item_id>.
+      operationId: create-evaluation
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EvaluationCreate"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Evaluation"
+          description: Created
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Nueva evaluacion
+      tags:
+        - evaluaciones
+  /api/v1/evaluations/people:
+    get:
+      description: Colaboradores activos de su area (o todos), con la fecha de su ultima evaluacion.
+      operationId: list-evaluation-people
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageEvaluationPerson"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: A quien puedo evaluar
+      tags:
+        - evaluaciones
+  /api/v1/evaluations/{evaluation_id}:
+    delete:
+      description: Mismas reglas que corregirla.
+      operationId: delete-evaluation
+      parameters:
+        - in: path
+          name: evaluation_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Borrar una evaluacion
+      tags:
+        - evaluaciones
+    get:
+      description: Con el formato tal como estaba al evaluar y las respuestas. 404 si no la puede ver.
+      operationId: get-evaluation
+      parameters:
+        - in: path
+          name: evaluation_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Evaluation"
+          description: OK
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Una evaluacion
+      tags:
+        - evaluaciones
+    put:
+      description: Quien la hizo o hr.evaluations.manage, mientras el colaborador no haya dado su acuse (409 despues).
+      operationId: update-evaluation
+      parameters:
+        - in: path
+          name: evaluation_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EvaluationUpdate"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Evaluation"
+          description: OK
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Corregir una evaluacion
+      tags:
+        - evaluaciones
+  /api/v1/evaluations/{evaluation_id}/acknowledge:
+    post:
+      description: Solo el colaborador evaluado, una vez (409 si ya lo dio; 404 si no es suya o es interna).
+      operationId: acknowledge-evaluation
+      parameters:
+        - in: path
+          name: evaluation_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EvaluationAcknowledge"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Evaluation"
+          description: OK
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Dar acuse
+      tags:
+        - evaluaciones
   /api/v1/files/presign-upload:
     post:
       description: Registra el archivo en pending y devuelve una URL PUT de 15 minutos con Content-Type y tamano firmados. Despues de subir, llamar a /files/{id}/confirm.
@@ -16138,6 +18580,488 @@ paths:
       summary: Lista para recibir tráfico
       tags:
         - health
+  /api/v1/hr/coworkers:
+    get:
+      description: "Para elegir con quien cambiar un turno: los de la misma area y su turno de ese dia (null = descansa o esta ausente)."
+      operationId: coworkers
+      parameters:
+        - explode: false
+          in: query
+          name: date
+          required: true
+          schema:
+            format: date
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageCoworker"
+          description: OK
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Compañeros de area con su turno
+      tags:
+        - solicitudes y turnos
+  /api/v1/hr/leave-reasons:
+    get:
+      description: Con el goce de salario y los dias que se sugieren al aprobar.
+      operationId: leave-reasons
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageLeaveReason"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Motivos de permiso
+      tags:
+        - solicitudes y turnos
+  /api/v1/hr/requests:
+    get:
+      description: Las mas recientes primero. Con hr.requests.own, las suyas y los cambios que debe aceptar; con .team, ademas las de su area; con .manage, todas. mine=true deja solo las propias.
+      operationId: list-hr-requests
+      parameters:
+        - explode: false
+          in: query
+          name: status
+          schema:
+            enum:
+              - awaiting_peer
+              - pending
+              - approved
+              - rejected
+              - cancelled
+            type: string
+        - explode: false
+          in: query
+          name: type
+          schema:
+            enum:
+              - vacation
+              - leave
+              - shift_swap
+            type: string
+        - explode: false
+          in: query
+          name: employee_id
+          schema:
+            format: uuid
+            type: string
+        - explode: false
+          in: query
+          name: mine
+          schema:
+            type: boolean
+        - explode: false
+          in: query
+          name: cursor
+          schema:
+            maxLength: 512
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            format: int64
+            maximum: 500
+            minimum: 0
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageEmployeeRequest"
+          description: OK
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Solicitudes
+      tags:
+        - solicitudes y turnos
+    post:
+      description: "Vacaciones, permiso o cambio de turno. 422: body.ends_on (saldo), body.starts_on (pasada, se cruza o sin turno), body.peer_date (el compañero no tiene turno). Publica hr_request.created o, en un cambio, hr_request.peer_needed."
+      operationId: create-hr-request
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequestCreate"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmployeeRequest"
+          description: Created
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Nueva solicitud
+      tags:
+        - solicitudes y turnos
+  /api/v1/hr/requests/{request_id}:
+    get:
+      operationId: get-hr-request
+      parameters:
+        - in: path
+          name: request_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmployeeRequest"
+          description: OK
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Solicitud
+      tags:
+        - solicitudes y turnos
+  /api/v1/hr/requests/{request_id}/approve:
+    post:
+      description: Solo pendientes de su area (o todas con .manage); nunca la propia (403). Puede corregir los dias y el goce. Publica hr_request.decided.
+      operationId: approve-hr-request
+      parameters:
+        - in: path
+          name: request_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Approve"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmployeeRequest"
+          description: OK
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Aprobar
+      tags:
+        - solicitudes y turnos
+  /api/v1/hr/requests/{request_id}/cancel:
+    post:
+      description: Quien la pidio o .manage, mientras este pendiente o antes de que empiece (409 si ya no). Publica hr_request.cancelled.
+      operationId: cancel-hr-request
+      parameters:
+        - in: path
+          name: request_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmployeeRequest"
+          description: OK
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Cancelar
+      tags:
+        - solicitudes y turnos
+  /api/v1/hr/requests/{request_id}/peer:
+    post:
+      description: Solo el compañero, mientras espera su respuesta (409 si ya no). Si acepta, pasa a quien aprueba.
+      operationId: respond-hr-request
+      parameters:
+        - in: path
+          name: request_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PeerResponse"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmployeeRequest"
+          description: OK
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Responder un cambio de turno
+      tags:
+        - solicitudes y turnos
+  /api/v1/hr/requests/{request_id}/reject:
+    post:
+      description: Con motivo. Mismas reglas que aprobar. Publica hr_request.decided.
+      operationId: reject-hr-request
+      parameters:
+        - in: path
+          name: request_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Reject"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmployeeRequest"
+          description: OK
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Rechazar
+      tags:
+        - solicitudes y turnos
+  /api/v1/hr/vacation-balance:
+    get:
+      description: 15 dias habiles por año de servicio cumplido (se suman hasta 5 periodos). Por defecto, el propio; de otro, solo quien aprueba sus solicitudes (404 si no).
+      operationId: vacation-balance
+      parameters:
+        - explode: false
+          in: query
+          name: employee_id
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VacationBalance"
+          description: OK
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Saldo de vacaciones
+      tags:
+        - solicitudes y turnos
   /api/v1/ical-feeds:
     get:
       description: Todos los de la empresa, los que tienen error primero (W-H6).
@@ -17152,6 +20076,49 @@ paths:
       security:
         - bearerAuth: []
       summary: Preventivos
+      tags:
+        - mantenimiento
+  /api/v1/maintenance/schedule:
+    get:
+      description: Preventivos proyectados por su frecuencia, ordenes con dia y las incidencias abiertas sin dia, del alcance (fase07.md §4.2). Rango de hasta 62 dias.
+      operationId: maintenance-schedule
+      parameters:
+        - explode: false
+          in: query
+          name: from
+          required: true
+          schema:
+            format: date
+            type: string
+        - explode: false
+          in: query
+          name: to
+          required: true
+          schema:
+            format: date
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Schedule"
+          description: OK
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Cronograma
       tags:
         - mantenimiento
   /api/v1/metrics/board:
@@ -18874,7 +21841,7 @@ paths:
       tags:
         - plataforma
     post:
-      description: Crea el schema con sus migraciones y los siete roles. Con `admin_email`, esa persona queda con el rol de administracion (si ya tiene cuenta) o recibe una invitacion por correo.
+      description: Crea el schema con sus migraciones y los roles de sistema. Con `admin_email`, esa persona queda con el rol de administracion (si ya tiene cuenta) o recibe una invitacion por correo.
       operationId: create-tenant
       requestBody:
         content:
@@ -20110,7 +23077,7 @@ paths:
         - reservas
   /api/v1/reservations/{reservation_id}/check-out:
     post:
-      description: Publica reservation.checked_out. Las fotos del documento se borran a los 90 dias.
+      description: "Tambien \"Ya salio\" (reservations.departure) antes de la hora oficial: la limpieza entra a la cola en orden de salida (fase07.md §4.5). Publica reservation.checked_out. Las fotos del documento se borran a los 90 dias."
       operationId: check-out-reservation
       parameters:
         - in: path
@@ -20512,6 +23479,182 @@ paths:
       summary: Reenviar el correo
       tags:
         - reservas
+  /api/v1/roster:
+    get:
+      description: Hasta 62 dias. Todos con hr.schedules.manage o hr.requests.manage; con hr.requests.team o hr.schedules.team, su area (administracion ve todas). Cada dia trae el turno (lo armado a mano, o su rotacion u horario semanal), los cambios aprobados y las ausencias aprobadas. can_plan dice en que filas puede armar quien pide.
+      operationId: roster
+      parameters:
+        - explode: false
+          in: query
+          name: from
+          required: true
+          schema:
+            format: date
+            type: string
+        - explode: false
+          in: query
+          name: to
+          required: true
+          schema:
+            format: date
+            type: string
+        - explode: false
+          in: query
+          name: area
+          schema:
+            enum:
+              - housekeeping
+              - maintenance
+              - front_desk
+              - security
+              - admin
+              - other
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Roster"
+          description: OK
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Cuadro de turnos
+      tags:
+        - solicitudes y turnos
+  /api/v1/roster/me:
+    get:
+      description: Para la app. Sin fechas, cuatro semanas desde hoy. 404 si no tiene ficha laboral.
+      operationId: my-roster
+      parameters:
+        - explode: false
+          in: query
+          name: from
+          schema:
+            format: date
+            type: string
+        - explode: false
+          in: query
+          name: to
+          schema:
+            format: date
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Roster"
+          description: OK
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Mis turnos
+      tags:
+        - solicitudes y turnos
+  /api/v1/roster/plan:
+    post:
+      description: "Cada celda: un turno de la leyenda (con otro horario si ese dia cambia), solo un horario, descanso, permiso o asueto, con una nota opcional; clear vuelve a su rotacion u horario semanal. Manda sobre la rotacion; los cambios de turno y las ausencias aprobadas van encima. hr.schedules.manage arma todas las areas; hr.schedules.team, la suya (administracion, todas): fuera de eso, 404. Devuelve el cuadro de las personas tocadas entre el primer y el ultimo dia. Publica roster.planned."
+      operationId: plan-roster
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlanInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Roster"
+          description: OK
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Armar dias del cuadro
+      tags:
+        - solicitudes y turnos
+  /api/v1/roster/plan/copy:
+    post:
+      description: Copia los turnos y descansos armados en los 7 dias desde from a los 7 dias desde to (reemplaza lo armado ahi). Permisos, asuetos y notas no se copian. 422 body.from si esa semana no tiene nada armado. Publica roster.planned.
+      operationId: copy-roster-week
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CopyWeekInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Roster"
+          description: OK
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Copiar una semana armada
+      tags:
+        - solicitudes y turnos
   /api/v1/security/alarms:
     get:
       operationId: list-security-alarms
@@ -20907,6 +24050,108 @@ paths:
       summary: Bloques del dia con lugares libres
       tags:
         - areas comunes
+  /api/v1/shift-templates:
+    get:
+      description: Activos primero, por hora de entrada.
+      operationId: list-shift-templates
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageShiftTemplate"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Turnos de la empresa
+      tags:
+        - solicitudes y turnos
+    post:
+      description: Si la salida es menor o igual que la entrada, el turno cruza la medianoche (igual = 24 h). 422 body.code si la sigla ya existe.
+      operationId: create-shift-template
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShiftTemplateInput"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShiftTemplate"
+          description: Created
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Nuevo turno
+      tags:
+        - solicitudes y turnos
+  /api/v1/shift-templates/{shift_id}:
+    patch:
+      description: Desactivar no lo quita de las rotaciones que ya lo usan; solo deja de ofrecerse.
+      operationId: update-shift-template
+      parameters:
+        - in: path
+          name: shift_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShiftTemplateInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShiftTemplate"
+          description: OK
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Editar turno
+      tags:
+        - solicitudes y turnos
   /api/v1/sync/bootstrap:
     get:
       description: Propiedades del alcance (sin acceso), edificios, plantillas de checklist que usan y horario propio.
@@ -22570,6 +25815,53 @@ paths:
       security:
         - bearerAuth: []
       summary: Resolver
+      tags:
+        - mantenimiento
+  /api/v1/tickets/{ticket_id}/schedule:
+    post:
+      description: Pone el dia de la orden en el cronograma (null lo quita). Con assignee_id o vendor_id tambien asigna. Solo abiertas, asignadas o en curso. Publica ticket.scheduled.
+      operationId: schedule-ticket
+      parameters:
+        - in: path
+          name: ticket_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TicketSchedule"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketDetail"
+          description: OK
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Programar
       tags:
         - mantenimiento
   /api/v1/tickets/{ticket_id}/start:

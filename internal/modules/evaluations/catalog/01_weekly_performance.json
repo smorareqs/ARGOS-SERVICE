@@ -1,0 +1,101 @@
+{
+  "key": "weekly_performance",
+  "name": "Desempeño semanal",
+  "description": "Inducción y prueba, primeros 2 meses: técnica, ritmo y apego a los estándares.",
+  "definition": {
+    "instructions": "Evalúa la semana completa, no un solo día. Conversa el resultado con la persona antes de guardarlo.",
+    "share_with_employee": true,
+    "asks_property": false,
+    "scale": [
+      { "points": 4, "label": "Excelente", "description": "" },
+      { "points": 3, "label": "Bueno", "description": "" },
+      { "points": 2, "label": "Regular", "description": "" },
+      { "points": 1, "label": "Deficiente", "description": "" }
+    ],
+    "sections": [
+      {
+        "id": "semana",
+        "title": "Datos de la semana",
+        "items": [
+          { "id": "semana_evaluada", "type": "choice", "label": "Semana evaluada", "required": true, "options": ["Semana 1", "Semana 2", "Semana 3", "Semana 4", "Posterior"] },
+          { "id": "area_rotacion", "type": "choice", "label": "Área de rotación actual", "required": true, "options": ["Camarería", "Lavandería", "Guardianía"] }
+        ]
+      },
+      {
+        "id": "tecnica",
+        "title": "Criterios técnicos",
+        "items": [
+          {
+            "id": "checklists", "type": "rating", "label": "Uso de herramientas y checklists", "required": true,
+            "rubric": [
+              "Sigue el checklist paso a paso, de forma estricta y sin saltarse elementos en ninguna unidad.",
+              "Utiliza el checklist la mayor parte del tiempo, con omisiones mínimas.",
+              "Olvida marcar o revisar el checklist con frecuencia; requiere recordatorios constantes del supervisor.",
+              "No utiliza el checklist; trabaja de forma desorganizada y sin orden lógico."
+            ]
+          },
+          {
+            "id": "calidad", "type": "rating", "label": "Técnica operativa (calidad)", "required": true,
+            "rubric": [
+              "Logra el estándar de “foto de portada”: camas perfectas, mamparas sin cal, cocina pulida.",
+              "La limpieza y desinfección es buena; solo requiere mínimos ajustes visuales en el acomodo.",
+              "El acabado tiene fallas visibles con frecuencia: manchas, polvo residual, objetos desalineados.",
+              "La limpieza no cumple los estándares básicos; deja áreas sucias o con contaminación cruzada."
+            ]
+          },
+          {
+            "id": "tiempo", "type": "rating", "label": "Eficiencia y gestión del tiempo", "required": true,
+            "rubric": [
+              "Cumple los tiempos estimados de forma autónoma, sin sacrificar la calidad final.",
+              "Termina la unidad a tiempo, pero con poca holgura o ritmo ajustado.",
+              "Excede sistemáticamente el tiempo asignado para la entrega de las unidades.",
+              "El ritmo es ineficiente; retrasa las entregas de check-in o satura los flujos de lavandería."
+            ]
+          },
+          {
+            "id": "recursos", "type": "rating", "label": "Cuidado de recursos y EPP", "required": true,
+            "rubric": [
+              "Manipula químicos y maquinaria con total seguridad; cuida los insumos, amenidades y textiles.",
+              "Utiliza el equipo correctamente, pero a veces desperdicia un poco de producto de limpieza.",
+              "Usa de forma inadecuada químicos o mopas; descuida el equipo o gasta insumos en exceso.",
+              "No utiliza el equipo de protección (EPP) ni respeta las dosificaciones; daña materiales o textiles."
+            ]
+          },
+          {
+            "id": "reportes", "type": "rating", "label": "Reporte de daños y proactividad", "required": true,
+            "rubric": [
+              "Detecta e informa de inmediato averías, faltantes de inventario u objetos olvidados, con evidencia.",
+              "Reporta los daños evidentes, pero omite detalles técnicos menores que nota después.",
+              "Rara vez reporta incidentes de las unidades; asume que otra área resolverá el problema.",
+              "Ignora por completo fallas de mantenimiento evidentes y deja la unidad con averías activas."
+            ]
+          }
+        ]
+      },
+      {
+        "id": "actitud",
+        "title": "Actitud",
+        "items": [
+          { "id": "puntualidad", "type": "choice", "label": "Asistencia y puntualidad", "required": true, "options": ["Excelente", "Aceptable", "Requiere mejora"] },
+          { "id": "presion", "type": "choice", "label": "Actitud ante la presión", "required": true, "options": ["Mantiene la calma y el orden", "Se abruma pero cumple", "Pierde el enfoque"] },
+          { "id": "uniforme", "type": "choice", "label": "Cuidado de uniforme y aseo", "required": true, "options": ["Impecable y con EPP completo", "Aceptable parcial", "Incumple normas básicas"] }
+        ]
+      },
+      {
+        "id": "acuerdos",
+        "title": "Retroalimentación y acuerdos",
+        "items": [
+          { "id": "fortalezas", "type": "text", "label": "Fortalezas clave de la semana", "required": false },
+          { "id": "corregir", "type": "text", "label": "Áreas específicas a corregir de inmediato", "required": false },
+          { "id": "compromisos", "type": "text", "label": "Compromisos del colaborador para la siguiente semana", "required": false },
+          { "id": "resultado", "type": "choice", "label": "Resultado global", "required": true, "options": ["Aprobado", "En observación"] }
+        ]
+      }
+    ],
+    "bands": [
+      { "min_percent": 85, "label": "Excelente", "detail": "Apto.", "tone": "success" },
+      { "min_percent": 65, "label": "Bueno", "detail": "En desarrollo.", "tone": "warning" },
+      { "min_percent": 0, "label": "Crítico", "detail": "", "tone": "danger" }
+    ]
+  }
+}

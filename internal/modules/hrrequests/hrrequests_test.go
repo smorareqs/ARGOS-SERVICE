@@ -93,7 +93,7 @@ func TestBalanceError(t *testing.T) {
 
 func TestCan(t *testing.T) {
 	me, other, peer := uuid.New(), uuid.New(), uuid.New()
-	team := scope{actor: authz.Actor{UserID: me}, areas: teamAreas("housekeeping"), today: "2027-01-10"}
+	team := scope{actor: authz.Actor{UserID: me}, areas: employees.TeamAreas("housekeeping"), today: "2027-01-10"}
 	req := func(user uuid.UUID, area, status, starts string) EmployeeRequest {
 		return EmployeeRequest{Employee: Person{UserID: user, Area: area}, Status: status, StartsOn: starts, Peer: &Peer{UserID: peer}}
 	}
@@ -117,8 +117,8 @@ func TestCan(t *testing.T) {
 		t.Errorf("el compañero: %+v", c)
 	}
 	// Administracion (supervisores) aprueba todas las areas.
-	if len(teamAreas("admin")) != len(employees.Areas) {
-		t.Errorf("administracion: %v", teamAreas("admin"))
+	if len(employees.TeamAreas("admin")) != len(employees.Areas) {
+		t.Errorf("administracion: %v", employees.TeamAreas("admin"))
 	}
 }
 

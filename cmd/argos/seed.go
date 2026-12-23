@@ -169,6 +169,7 @@ func seedPhases(ctx context.Context, services app.Services, db *database.DB, ids
 		func() error { return seedInvitations(ctx, services, db, ids) },
 		func() error { return seedShifts(ctx, services, db, ids) },
 		func() error { return seedRosterPlan(ctx, services, db, ids) },
+		func() error { return seedEvaluations(ctx, services, ids) },
 	}
 	for _, step := range steps {
 		if err := step(); err != nil {
