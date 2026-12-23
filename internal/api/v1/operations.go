@@ -153,7 +153,8 @@ func registerEmployees(v1 huma.API, svc *employees.Service, guard *api.Guard) {
 	}))
 	huma.Register(grp, huma.Operation{
 		OperationID: "set-employee-schedule", Method: http.MethodPut, Path: "/{employee_id}/schedule", Summary: "Horario semanal",
-		Description: "Reemplaza todos los bloques.", Middlewares: mw, Errors: []int{http.StatusNotFound, http.StatusUnprocessableEntity},
+		Description: "Reemplaza todos los bloques. Con users.manage o hr.schedules.manage.",
+		Middlewares: guard.RequireAnyPermission(authz.UsersManage, authz.HRSchedulesManage), Errors: []int{http.StatusNotFound, http.StatusUnprocessableEntity},
 	}, authed(func(ctx context.Context, p auth.Principal, in *scheduleInput) (*employeeOutput, error) {
 		out, err := svc.SetSchedule(ctx, p.Actor(), in.EmployeeID, in.Body.Blocks)
 		return &employeeOutput{Body: out}, err

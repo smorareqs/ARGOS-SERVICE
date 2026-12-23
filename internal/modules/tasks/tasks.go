@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -41,8 +42,8 @@ const selectTask = `
 	          AND ((f.entity_type = 'task' AND f.entity_id = t.id)
 	               OR (f.entity_type = 'task_checklist_item'
 	                   AND f.entity_id IN (SELECT id FROM task_checklist_items WHERE task_id = t.id)))) AS photos,
-	       t.started_at, t.finished_at, t.validated_at, t.reservation_id, r.code AS reservation_code,
-	       t.maintenance_ticket_id, t.notes, t.completion_notes,
+	       t.started_at, t.finished_at, t.validated_at, t.ready_at, t.due_at, t.reservation_id, r.code AS reservation_code,
+	       t.maintenance_ticket_id, t.notes, t.completion_notes, t.returned_areas, t.returned_to,
 	       coalesce((SELECT json_agg(json_build_object('item_id', c.item_id, 'item', i.name, 'qty', c.qty, 'unit', i.unit)
 	                                 ORDER BY i.name)
 	                 FROM (SELECT item_id, sum(quantity)::float8 AS qty FROM task_consumptions
@@ -160,7 +161,7 @@ func (s *Service) Get(ctx context.Context, actor authz.Actor, id uuid.UUID) (Tas
 }
 
 func (s *Service) detail(ctx context.Context, q database.Querier, actor authz.Actor, t TaskRead) (TaskDetail, error) {
-	d := TaskDetail{TaskRead: t}
+	d := TaskDetail{TaskRead: t, ViewerID: actor.UserID}
 	rows, err := q.Query(ctx, `
 		SELECT ci.id, ci.section, ci.position, ci.text, ci.requires_photo, ci.requires_before_after, ci.is_done,
 		       ci.done_at, ci.notes, du.full_name AS done_by_name,
@@ -224,6 +225,12 @@ func (s *Service) detail(ctx context.Context, q database.Querier, actor authz.Ac
 		d.MyHelperID = &actor.UserID
 	}
 	d.CanManage = manager(actor)
+	if d.Work, err = s.workOf(ctx, q, t); err != nil {
+		return d, err
+	}
+	if d.MyHelperID != nil && !d.CanManage {
+		d.Work = slices.DeleteFunc(d.Work, func(w TaskWork) bool { return w.UserID != actor.UserID })
+	}
 	return d, nil
 }
 
@@ -366,6 +373,9 @@ func describe(typ string, data map[string]any) (string, *string) {
 	case "validated":
 		return "Validada", detail
 	case "returned":
+		if a := str("areas"); a != "" {
+			return "Devuelta para corregir: " + a, detail
+		}
 		return "Devuelta para corregir", detail
 	case "cancelled":
 		return "Cancelada", detail
@@ -708,6 +718,11 @@ func (s *Service) Reschedule(ctx context.Context, actor authz.Actor, id uuid.UUI
 				return TaskRead{}, err
 			}
 		}
+		if reassigned {
+			if err := s.teamChanged(ctx, q, cur); err != nil {
+				return TaskRead{}, err
+			}
+		}
 		if moved {
 			if err := addEvent(ctx, q, id, "rescheduled", &actor.UserID, map[string]any{
 				"date": date, "start": start, "end": end, "note": reason,
@@ -760,7 +775,7 @@ func sameID(a, b *uuid.UUID) bool {
 
 // Validate aprueba una tarea finalizada.
 func (s *Service) Validate(ctx context.Context, actor authz.Actor, id uuid.UUID, in TaskDecision) (TaskRead, error) {
-	return s.decide(ctx, actor, id, "validated", trimmed(in.Note))
+	return s.decide(ctx, actor, id, "validated", trimmed(in.Note), nil)
 }
 
 // Return devuelve una tarea finalizada para que la corrijan.
@@ -769,15 +784,15 @@ func (s *Service) Return(ctx context.Context, actor authz.Actor, id uuid.UUID, i
 	if note == nil {
 		return TaskRead{}, ErrReasonRequired.WithField("body.note")
 	}
-	return s.decide(ctx, actor, id, "returned", note)
+	return s.decide(ctx, actor, id, "returned", note, in.Areas)
 }
 
 // Cancel cancela una tarea que aun no se termina.
 func (s *Service) Cancel(ctx context.Context, actor authz.Actor, id uuid.UUID, in TaskDecision) (TaskRead, error) {
-	return s.decide(ctx, actor, id, "cancelled", trimmed(in.Note))
+	return s.decide(ctx, actor, id, "cancelled", trimmed(in.Note), nil)
 }
 
-func (s *Service) decide(ctx context.Context, actor authz.Actor, id uuid.UUID, to string, note *string) (TaskRead, error) {
+func (s *Service) decide(ctx context.Context, actor authz.Actor, id uuid.UUID, to string, note *string, areas []string) (TaskRead, error) {
 	from := map[string][]string{
 		"validated": {"done"},
 		"returned":  {"done", "validated"},
@@ -807,6 +822,21 @@ func (s *Service) decide(ctx context.Context, actor authz.Actor, id uuid.UUID, t
 		data := map[string]any{}
 		if note != nil {
 			data["note"] = *note
+		}
+		switch to {
+		case "returned":
+			people, err := s.sendBack(ctx, q, cur, areas)
+			if err != nil {
+				return TaskRead{}, err
+			}
+			data["user_ids"] = people
+			if len(areas) > 0 {
+				data["areas"] = summary(areas)
+			}
+		case "cancelled":
+			if err := stopAll(ctx, q, id, s.now(), false); err != nil {
+				return TaskRead{}, err
+			}
 		}
 		if err := addEvent(ctx, q, id, to, &actor.UserID, data); err != nil {
 			return TaskRead{}, err
@@ -923,12 +953,15 @@ func (s *Service) checkoutCleaning(ctx context.Context, q database.Querier, tena
 	if len(cleaners) == 1 {
 		assignee = &cleaners[0]
 	}
-	_, err = s.insert(ctx, q, tenantID, newTask{
+	id, err := s.insert(ctx, q, tenantID, newTask{
 		Kind: "checkout_cleaning", PropertyID: propertyID, Date: date, Start: start, End: end, AssigneeID: assignee,
 		Priority: "normal", ReservationID: &reservationID, By: by,
 		Source: map[string]any{"source": "reservation", "reservation_code": code},
 	})
-	return err == nil, err
+	if err != nil {
+		return false, err
+	}
+	return true, setDue(ctx, q, id)
 }
 
 // summary arma "Toallas 2, Jabon 1".

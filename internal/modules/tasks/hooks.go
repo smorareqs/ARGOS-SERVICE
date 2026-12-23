@@ -111,8 +111,12 @@ func (s *Service) TodayBlock(ctx context.Context, q database.Querier, actor auth
 	all, ids := scope.SQLArgs()
 	out := dashboard.Tasks{Available: true, Ranking: []dashboard.RankRow{}, Status: map[uuid.UUID]string{}}
 	rows, err := q.Query(ctx, `
-		SELECT t.property_id, t.status, t.is_late, t.assigned_to, coalesce(u.full_name, '')
-		FROM tasks t LEFT JOIN shared.users u ON u.id = t.assigned_to
+		SELECT t.property_id, t.status, t.is_late,
+		       coalesce((SELECT json_agg(json_build_object('id', u.id, 'name', coalesce(u.full_name, '')))
+		                 FROM shared.users u
+		                 WHERE u.id = t.assigned_to
+		                    OR u.id IN (SELECT h.user_id FROM task_helpers h WHERE h.task_id = t.id)), '[]'::json)
+		FROM tasks t
 		WHERE t.scheduled_date = $3 AND t.status <> 'cancelled' AND ($1::bool OR t.property_id = ANY($2::uuid[]))`,
 		all, ids, today)
 	if err != nil {
@@ -126,10 +130,13 @@ func (s *Service) TodayBlock(ctx context.Context, q database.Querier, actor auth
 	weight := map[string]int{"ready": 1, "pending": 2, "cleaning": 3, "late": 4}
 	for rows.Next() {
 		var pid uuid.UUID
-		var status, name string
+		var status string
 		var late bool
-		var who *uuid.UUID
-		if err := rows.Scan(&pid, &status, &late, &who, &name); err != nil {
+		var team []struct {
+			ID   uuid.UUID `json:"id"`
+			Name string    `json:"name"`
+		}
+		if err := rows.Scan(&pid, &status, &late, &team); err != nil {
 			return out, err
 		}
 		out.Total++
@@ -158,15 +165,15 @@ func (s *Service) TodayBlock(ctx context.Context, q database.Querier, actor auth
 			worst[pid] = weight[state]
 			out.Status[pid] = state
 		}
-		if who != nil {
+		for _, who := range team {
 			if status == "in_progress" {
-				field[*who] = true
+				field[who.ID] = true
 			}
-			r, ok := rank[*who]
+			r, ok := rank[who.ID]
 			if !ok {
-				r = &dashboard.RankRow{UserID: *who, FullName: name}
-				rank[*who] = r
-				order = append(order, *who)
+				r = &dashboard.RankRow{UserID: who.ID, FullName: who.Name}
+				rank[who.ID] = r
+				order = append(order, who.ID)
 			}
 			r.Total++
 			if done {
@@ -210,6 +217,7 @@ func (s *Service) Subscribe(bus *events.Bus) {
 	bus.Subscribe(reservations.EventConfirmed, s.onReservationConfirmed)
 	bus.Subscribe(reservations.EventUpdated, s.onReservationUpdated)
 	bus.Subscribe(reservations.EventCancelled, s.onReservationCancelled)
+	bus.Subscribe(reservations.EventCheckedOut, s.onReservationCheckedOut)
 }
 
 func reservationOf(e events.Event) (reservations.ReservationRead, bool) {
@@ -270,6 +278,9 @@ func (s *Service) onReservationUpdated(ctx context.Context, q database.Querier, 
 			       window_end = CASE WHEN $3::time >= '19:59'::time THEN '23:59'::time ELSE $3::time + interval '4 hours' END,
 			       is_late = false, updated_at = now()
 			WHERE id = $1`, t.ID, r.CheckOutDate, r.CheckOutTime); err != nil {
+			return err
+		}
+		if err := setDue(ctx, q, t.ID); err != nil {
 			return err
 		}
 		task, err := s.byID(ctx, q, t.ID)

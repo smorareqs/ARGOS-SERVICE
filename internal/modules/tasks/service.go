@@ -97,6 +97,7 @@ var (
 	ErrNotYourArea      = apperr.New(apperr.KindPermissionDenied, "Ese punto es del área de otra persona.")
 	ErrNotHelper        = apperr.New(apperr.KindPermissionDenied, "No eres parte del equipo de esta tarea.")
 	ErrLeadRequired     = apperr.New(apperr.KindValidation, "Elige primero al encargado general.")
+	ErrUnknownArea      = apperr.New(apperr.KindValidation, "Esa área no está en el checklist de la tarea.")
 	ErrHelperRepeated   = apperr.New(apperr.KindValidation, "Esa persona ya está en la tarea.")
 	ErrInvalidItem      = apperr.New(apperr.KindValidation, "Cada punto necesita área y texto.")
 	ErrChecklistStarted = apperr.New(apperr.KindValidation, "La tarea ya empezó: su checklist no se puede cambiar.")

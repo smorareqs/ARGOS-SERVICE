@@ -29,6 +29,7 @@ const (
 	TypeTaskValidated     = "task_validated"
 	TypeTaskReturned      = "task_returned"
 	TypeTaskCancelled     = "task_cancelled"
+	TypeTaskReady         = "task_ready"
 	TypeDiscrepancyOpen   = "discrepancy_open"
 	TypeRestockRequested  = "restock_requested"
 	TypeTicketCreated     = "ticket_created"
@@ -51,6 +52,8 @@ const (
 	// Llegadas tarde: alguien la justifico (a quien decide) y la respuesta.
 	TypeAttendanceJustified = "attendance_justified"
 	TypeAttendanceDecided   = "attendance_justification_decided"
+	// TypeAttendanceBreakOver: se acabo el tiempo del desayuno o el almuerzo.
+	TypeAttendanceBreakOver = "attendance_break_over"
 	// Fase 6 (Persona B): una cerradura no acepto el codigo de una reserva.
 	TypeLockFailed = "lock_failed"
 	// Fase 7 (Persona B): solicitudes, cuadro de turnos, cronograma y evaluaciones.
@@ -168,6 +171,7 @@ var Labels = map[string]string{
 	TypeTaskValidated:     "Mis tareas validadas",
 	TypeTaskReturned:      "Mis tareas devueltas",
 	TypeTaskCancelled:     "Mis tareas canceladas",
+	TypeTaskReady:         "Limpiezas listas para empezar",
 	TypeDiscrepancyOpen:   "Diferencias de inventario",
 	TypeRestockRequested:  "Solicitudes de reposición",
 	TypeTicketCreated:     "Incidencias nuevas",
@@ -189,6 +193,7 @@ var Labels = map[string]string{
 	TypeIncentivePending:     "Incentivos por aprobar",
 	TypeAttendanceJustified:  "Justificaciones de llegadas tarde",
 	TypeAttendanceDecided:    "Respuesta a mis justificaciones",
+	TypeAttendanceBreakOver:  "Fin del desayuno o almuerzo",
 
 	TypeLockFailed: "Fallas de cerraduras",
 

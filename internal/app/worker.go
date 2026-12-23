@@ -100,6 +100,7 @@ func NewJobRegistry(svc Services, mailer *mail.Service) *jobs.Registry {
 	// e incentivos de las metas una vez al dia.
 	r.Register(attendance.JobAutoclose, svc.Attendance.HandleJob)
 	r.Every(attendance.JobAutoclose, 15*time.Minute)
+	r.Register(attendance.JobBreakOver, svc.Attendance.HandleJob)
 	r.Register(metrics.JobSnapshot, svc.Metrics.HandleJob)
 	r.Every(metrics.JobSnapshot, 24*time.Hour)
 	r.Register(metrics.JobEvaluate, svc.Metrics.HandleJob)
