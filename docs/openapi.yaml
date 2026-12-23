@@ -2167,6 +2167,9 @@ components:
           type: string
         unit:
           type: string
+        washable:
+          description: Puede devolverse sucio.
+          type: boolean
       required:
         - person_id
         - person_name
@@ -2174,6 +2177,7 @@ components:
         - item_name
         - category
         - returnable
+        - washable
         - unit
         - qty
         - since
@@ -5460,6 +5464,10 @@ components:
             - kitchen
             - keys
           type: string
+        dirty:
+          description: Sucio, por lavar (no cuenta en total).
+          format: double
+          type: number
         id:
           format: uuid
           type: string
@@ -5482,6 +5490,13 @@ components:
           type: number
         unit:
           type: string
+        washable:
+          description: Lleva control de sucios (por defecto, los blancos).
+          type: boolean
+        washing:
+          description: En lavanderia (no cuenta en total).
+          format: double
+          type: number
       required:
         - id
         - sku
@@ -5491,6 +5506,9 @@ components:
         - min
         - total
         - returnable
+        - washable
+        - dirty
+        - washing
         - is_active
       type: object
     InventoryItemCreate:
@@ -5522,6 +5540,9 @@ components:
           maxLength: 16
           minLength: 1
           type: string
+        washable:
+          description: "Lleva control de sucios. Por defecto: blancos."
+          type: boolean
       required:
         - sku
         - name
@@ -5561,6 +5582,8 @@ components:
           maxLength: 16
           minLength: 1
           type: string
+        washable:
+          type: boolean
       type: object
     InventoryMovement:
       additionalProperties: false
@@ -5601,6 +5624,10 @@ components:
             - transfer
             - adjustment
             - consumption
+            - soiled
+            - wash
+            - clean
+            - discard
           type: string
         warehouse:
           description: La bodega (en traslados, origen → destino).
@@ -5906,6 +5933,109 @@ components:
         - requires_photo
         - requires_before_after
       type: object
+    Justification:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        decided_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        decided_by_name:
+          type:
+            - string
+            - "null"
+        decision_note:
+          type:
+            - string
+            - "null"
+        id:
+          format: uuid
+          type: string
+        note:
+          type: string
+        reason:
+          enum:
+            - traffic
+            - transport
+            - medical
+            - family
+            - weather
+            - work
+            - other
+          type: string
+        status:
+          enum:
+            - pending
+            - accepted
+            - rejected
+          type: string
+      required:
+        - id
+        - reason
+        - note
+        - status
+        - decided_by_name
+        - decided_at
+        - decision_note
+        - created_at
+      type: object
+    JustificationDecide:
+      additionalProperties: true
+      properties:
+        accept:
+          type: boolean
+        change:
+          description: "true: cambia una decision ya tomada (sin esto, 409)."
+          type: boolean
+        note:
+          description: Obligatoria si no es valida; la ve el colaborador.
+          maxLength: 500
+          type: string
+      required:
+        - accept
+      type: object
+    JustificationList:
+      additionalProperties: false
+      properties:
+        items:
+          description: Marcajes con su justificacion.
+          items:
+            $ref: "#/components/schemas/RecordRead"
+          type:
+            - array
+            - "null"
+        pending:
+          description: Total por revisar.
+          format: int64
+          type: integer
+      required:
+        - items
+        - pending
+      type: object
+    Justify:
+      additionalProperties: true
+      properties:
+        note:
+          maxLength: 500
+          type: string
+        reason:
+          enum:
+            - traffic
+            - transport
+            - medical
+            - family
+            - weather
+            - work
+            - other
+          type: string
+      required:
+        - reason
+        - note
+      type: object
     KeyCreate:
       additionalProperties: false
       properties:
@@ -6014,6 +6144,127 @@ components:
         - revoked_at
         - created_by_name
         - created_at
+      type: object
+    LaundryBoard:
+      additionalProperties: false
+      properties:
+        movements:
+          description: Los 50 movimientos de sucios mas recientes.
+          items:
+            $ref: "#/components/schemas/InventoryMovement"
+          type:
+            - array
+            - "null"
+        rows:
+          description: Solo lo que tiene algo sucio o en lavanderia.
+          items:
+            $ref: "#/components/schemas/LaundryRow"
+          type:
+            - array
+            - "null"
+      required:
+        - rows
+        - movements
+      type: object
+    LaundryChange:
+      additionalProperties: false
+      properties:
+        action:
+          description: "soiled: queda sucio; wash: a lavanderia; clean: vuelve limpio a la bodega; discard: baja por mancha o dano (con nota)."
+          enum:
+            - soiled
+            - wash
+            - clean
+            - discard
+          type: string
+        items:
+          items:
+            $ref: "#/components/schemas/LaundryLine"
+          maxItems: 50
+          minItems: 1
+          type:
+            - array
+            - "null"
+        note:
+          maxLength: 500
+          type:
+            - string
+            - "null"
+        source:
+          description: "De donde sale. soiled: stock (por defecto) o custody (la propia). clean y discard: washing (por defecto) o dirty."
+          enum:
+            - stock
+            - custody
+            - dirty
+            - washing
+          type: string
+        to_warehouse_id:
+          description: "Solo clean: bodega donde se guarda lo limpio. Vacio = la misma."
+          format: uuid
+          type:
+            - string
+            - "null"
+        warehouse_id:
+          description: Bodega donde esta (o queda) lo sucio.
+          format: uuid
+          type: string
+      required:
+        - action
+        - warehouse_id
+        - items
+      type: object
+    LaundryLine:
+      additionalProperties: false
+      properties:
+        item_id:
+          format: uuid
+          type: string
+        qty:
+          exclusiveMinimum: 0
+          format: double
+          type: number
+      required:
+        - item_id
+        - qty
+      type: object
+    LaundryRow:
+      additionalProperties: false
+      properties:
+        category:
+          type: string
+        dirty:
+          description: Sucio, por lavar.
+          format: double
+          type: number
+        item_id:
+          format: uuid
+          type: string
+        item_name:
+          type: string
+        unit:
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+        warehouse:
+          type: string
+        warehouse_id:
+          format: uuid
+          type: string
+        washing:
+          description: En lavanderia.
+          format: double
+          type: number
+      required:
+        - item_id
+        - item_name
+        - category
+        - unit
+        - warehouse_id
+        - warehouse
+        - dirty
+        - washing
+        - updated_at
       type: object
     LeaveReason:
       additionalProperties: false
@@ -6210,6 +6461,70 @@ components:
         - has_payslip
         - updated_at
       type: object
+    LinenRow:
+      additionalProperties: false
+      properties:
+        available:
+          description: Limpio en bodegas.
+          format: double
+          type: number
+        custody:
+          description: En manos de colaboradores.
+          format: double
+          type: number
+        dirty:
+          format: double
+          type: number
+        item_id:
+          format: uuid
+          type: string
+        last_cost:
+          description: Precio de la ultima compra (solo con inventory.costs).
+          format: double
+          type:
+            - number
+            - "null"
+        last_date:
+          format: date
+          type:
+            - string
+            - "null"
+        last_purchase_id:
+          format: uuid
+          type:
+            - string
+            - "null"
+        last_supplier:
+          type:
+            - string
+            - "null"
+        min:
+          format: double
+          type: number
+        name:
+          type: string
+        sku:
+          type: string
+        unit:
+          type: string
+        washing:
+          format: double
+          type: number
+      required:
+        - item_id
+        - sku
+        - name
+        - unit
+        - min
+        - available
+        - custody
+        - dirty
+        - washing
+        - last_cost
+        - last_supplier
+        - last_date
+        - last_purchase_id
+      type: object
     LoginRequest:
       additionalProperties: true
       properties:
@@ -6350,6 +6665,15 @@ components:
             - "null"
         name:
           type: string
+        notification_sound:
+          enum:
+            - argos
+            - brisa
+            - campana
+            - gota
+            - system
+            - silent
+          type: string
         read_only:
           description: "true: la empresa solo puede leer hasta ponerse al día (402 en escrituras)."
           type: boolean
@@ -6366,6 +6690,7 @@ components:
         - logo_url
         - wordmark_url
         - brand
+        - notification_sound
         - timezone
         - currency
         - features
@@ -6589,6 +6914,10 @@ components:
         employee_id:
           format: uuid
           type: string
+        excused_count:
+          description: Llegadas tarde con justificacion aceptada.
+          format: int64
+          type: integer
         items:
           description: Marcajes del mes, los mas nuevos primero.
           items:
@@ -6597,6 +6926,11 @@ components:
             - array
             - "null"
         late_count:
+          description: Llegadas tarde sin una justificacion aceptada.
+          format: int64
+          type: integer
+        late_grace_minutes:
+          description: Tolerancia de la empresa.
           format: int64
           type: integer
         month:
@@ -6622,6 +6956,8 @@ components:
         - worked_minutes
         - days_worked
         - late_count
+        - excused_count
+        - late_grace_minutes
         - schedule
       type: object
     MonthHours:
@@ -9199,6 +9535,240 @@ components:
         - lat
         - lng
       type: object
+    Purchase:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        created_by:
+          type:
+            - string
+            - "null"
+        id:
+          format: uuid
+          type: string
+        invoice_number:
+          type:
+            - string
+            - "null"
+        invoices:
+          items:
+            $ref: "#/components/schemas/PurchaseInvoice"
+          type:
+            - array
+            - "null"
+        items:
+          items:
+            $ref: "#/components/schemas/PurchaseLine"
+          type:
+            - array
+            - "null"
+        note:
+          type:
+            - string
+            - "null"
+        purchased_on:
+          format: date
+          type: string
+        supplier:
+          description: Lugar de compra.
+          type: string
+        total:
+          format: double
+          type: number
+        voided_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        warehouse:
+          type: string
+        warehouse_id:
+          format: uuid
+          type: string
+      required:
+        - id
+        - purchased_on
+        - supplier
+        - invoice_number
+        - note
+        - warehouse_id
+        - warehouse
+        - items
+        - invoices
+        - total
+        - created_by
+        - created_at
+        - voided_at
+      type: object
+    PurchaseCreate:
+      additionalProperties: false
+      properties:
+        invoice_file_ids:
+          description: Archivos inventory/invoice ya subidos.
+          items:
+            type: string
+          maxItems: 10
+          type:
+            - array
+            - "null"
+        invoice_number:
+          maxLength: 64
+          type:
+            - string
+            - "null"
+        items:
+          items:
+            $ref: "#/components/schemas/PurchaseLineCreate"
+          maxItems: 50
+          minItems: 1
+          type:
+            - array
+            - "null"
+        note:
+          maxLength: 1000
+          type:
+            - string
+            - "null"
+        purchased_on:
+          format: date
+          type: string
+        supplier:
+          description: Lugar de compra.
+          maxLength: 128
+          minLength: 1
+          type: string
+        warehouse_id:
+          description: Vacio = la central.
+          format: uuid
+          type:
+            - string
+            - "null"
+      required:
+        - purchased_on
+        - supplier
+        - items
+      type: object
+    PurchaseInvoice:
+      additionalProperties: false
+      properties:
+        content_type:
+          type: string
+        id:
+          format: uuid
+          type: string
+      required:
+        - id
+        - content_type
+      type: object
+    PurchaseLine:
+      additionalProperties: false
+      properties:
+        category:
+          type: string
+        item_id:
+          format: uuid
+          type: string
+        item_name:
+          type: string
+        qty:
+          format: double
+          type: number
+        unit:
+          type: string
+        unit_cost:
+          description: Precio que costo cada uno.
+          format: double
+          type: number
+      required:
+        - item_id
+        - item_name
+        - category
+        - unit
+        - qty
+        - unit_cost
+      type: object
+    PurchaseLineCreate:
+      additionalProperties: false
+      properties:
+        item_id:
+          format: uuid
+          type:
+            - string
+            - "null"
+        new_item:
+          $ref: "#/components/schemas/PurchaseNewItem"
+        qty:
+          exclusiveMinimum: 0
+          format: double
+          maximum: 99999
+          type: number
+        unit_cost:
+          format: double
+          maximum: 9999999
+          minimum: 0
+          type: number
+      required:
+        - qty
+        - unit_cost
+      type: object
+    PurchaseNewItem:
+      additionalProperties: false
+      properties:
+        category:
+          enum:
+            - linens
+            - amenities
+            - cleaning
+            - kitchen
+            - keys
+          type: string
+        min:
+          format: double
+          minimum: 0
+          type: number
+        name:
+          maxLength: 128
+          minLength: 1
+          type: string
+        unit:
+          maxLength: 16
+          minLength: 1
+          type: string
+      required:
+        - name
+        - category
+        - unit
+      type: object
+    PurchaseUpdate:
+      additionalProperties: false
+      properties:
+        add_invoice_file_ids:
+          items:
+            type: string
+          maxItems: 10
+          type:
+            - array
+            - "null"
+        invoice_number:
+          maxLength: 64
+          type:
+            - string
+            - "null"
+        note:
+          maxLength: 1000
+          type:
+            - string
+            - "null"
+        purchased_on:
+          format: date
+          type: string
+        supplier:
+          maxLength: 128
+          minLength: 1
+          type: string
+      type: object
     Queue:
       additionalProperties: false
       properties:
@@ -9328,6 +9898,9 @@ components:
         autoclosed:
           description: Lo cerro el sistema a las 16 h.
           type: boolean
+        can_justify:
+          description: El colaborador puede justificar (o corregir su justificacion pendiente).
+          type: boolean
         clock_in_at:
           format: date-time
           type: string
@@ -9372,9 +9945,18 @@ components:
           type:
             - string
             - "null"
+        justification:
+          $ref: "#/components/schemas/Justification"
+          description: Por que llego tarde; null = no la ha justificado.
         late:
-          description: Entro mas de 10 min despues de su horario.
+          description: Entro despues de su hora mas la tolerancia de la empresa.
           type: boolean
+        minutes_late:
+          description: Minutos despues de su hora; solo si late.
+          format: int64
+          type:
+            - integer
+            - "null"
         off_schedule:
           description: Tiene horario y ese dia no le tocaba.
           type: boolean
@@ -9390,6 +9972,12 @@ components:
             - "null"
         out_photo_file_id:
           format: uuid
+          type:
+            - string
+            - "null"
+        scheduled_start_at:
+          description: La entrada que le tocaba. null = sin turno, no es el primer marcaje del turno o es anterior a esta funcion.
+          format: date-time
           type:
             - string
             - "null"
@@ -9427,6 +10015,10 @@ components:
         - worked_minutes
         - late
         - off_schedule
+        - scheduled_start_at
+        - minutes_late
+        - justification
+        - can_justify
       type: object
     RecordUpdate:
       additionalProperties: true
@@ -10366,10 +10958,16 @@ components:
     RoleRead:
       additionalProperties: false
       properties:
+        customized:
+          description: Rol de sistema cuyos permisos ajusto la empresa; se restablece con POST /reset.
+          type: boolean
         description:
           type:
             - string
             - "null"
+        editable:
+          description: "Si se le pueden cambiar los permisos: todos menos Administrador."
+          type: boolean
         id:
           format: uuid
           type: string
@@ -10400,6 +10998,8 @@ components:
         - scoped
         - members
         - permissions
+        - editable
+        - customized
       type: object
     RoleUpdate:
       additionalProperties: true
@@ -11154,6 +11754,10 @@ components:
           type: object
         guest_instructions:
           type: string
+        late_grace_minutes:
+          description: Tolerancia antes de contar una llegada tarde.
+          format: int64
+          type: integer
         legal_name:
           type: string
         logo_url:
@@ -11164,6 +11768,12 @@ components:
           type: string
         nit:
           type: string
+        notification_sound:
+          description: "Sonido de los avisos en la app: argos, brisa, campana, gota, system o silent."
+          type: string
+        notification_sound_personal:
+          description: "true: cada persona puede elegir otro sonido."
+          type: boolean
         timezone:
           type: string
         wordmark_url:
@@ -11178,11 +11788,14 @@ components:
         - logo_url
         - wordmark_url
         - brand
+        - notification_sound
+        - notification_sound_personal
         - timezone
         - currency
         - checkin_time
         - checkout_time
         - checkout_alarm_minutes
+        - late_grace_minutes
         - guest_instructions
         - features
       type: object
@@ -11207,6 +11820,10 @@ components:
         guest_instructions:
           maxLength: 2000
           type: string
+        late_grace_minutes:
+          description: De 0 a 120.
+          format: int64
+          type: integer
         legal_name:
           maxLength: 255
           type: string
@@ -11220,6 +11837,11 @@ components:
         nit:
           maxLength: 32
           type: string
+        notification_sound:
+          maxLength: 32
+          type: string
+        notification_sound_personal:
+          type: boolean
         remove_brand:
           description: "true: vuelve a los colores de ARGOS."
           type: boolean
@@ -11349,6 +11971,39 @@ components:
         starts_at:
           pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
           type: string
+      type: object
+    SoundRead:
+      additionalProperties: false
+      properties:
+        company_sound:
+          type: string
+        personal_allowed:
+          type: boolean
+        personal_sound:
+          description: El que eligio la persona; null = el de la empresa.
+          type:
+            - string
+            - "null"
+        sound:
+          description: "El que suena: el propio si se permite; si no, el de la empresa."
+          type: string
+      required:
+        - sound
+        - company_sound
+        - personal_sound
+        - personal_allowed
+      type: object
+    SoundUpdate:
+      additionalProperties: false
+      properties:
+        sound:
+          description: null = volver al de la empresa.
+          maxLength: 32
+          type:
+            - string
+            - "null"
+      required:
+        - sound
       type: object
     Sources:
       additionalProperties: false
@@ -11835,11 +12490,28 @@ components:
         - scoped
         - property_ids
       type: object
+    TaskChecklist:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/TaskItemInput"
+          maxItems: 300
+          type:
+            - array
+            - "null"
+      required:
+        - items
+      type: object
     TaskChecklistItem:
       additionalProperties: false
       properties:
         done_at:
           format: date-time
+          type:
+            - string
+            - "null"
+        done_by_name:
           type:
             - string
             - "null"
@@ -11878,6 +12550,7 @@ components:
         - requires_before_after
         - is_done
         - done_at
+        - done_by_name
         - notes
         - photos
       type: object
@@ -11988,6 +12661,20 @@ components:
           description: HH:MM
           pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
           type: string
+        helpers:
+          items:
+            $ref: "#/components/schemas/TaskHelperInput"
+          maxItems: 20
+          type:
+            - array
+            - "null"
+        items:
+          items:
+            $ref: "#/components/schemas/TaskItemInput"
+          maxItems: 300
+          type:
+            - array
+            - "null"
         notes:
           maxLength: 2000
           type:
@@ -12011,6 +12698,17 @@ components:
           description: HH:MM
           pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
           type: string
+        template_id:
+          description: "Plantilla usada: aporta su nombre y su checklist si no vienen aqui."
+          format: uuid
+          type:
+            - string
+            - "null"
+        title:
+          maxLength: 128
+          type:
+            - string
+            - "null"
         type:
           enum:
             - checkout_cleaning
@@ -12044,12 +12742,16 @@ components:
           type: boolean
         unit:
           type: string
+        washable:
+          description: Puede devolverse sucio (blancos).
+          type: boolean
       required:
         - item_id
         - name
         - unit
         - category
         - returnable
+        - washable
         - quantity
       type: object
     TaskCustodyReturn:
@@ -12069,7 +12771,12 @@ components:
           minimum: 0
           type: number
         returned:
-          description: Lo que devuelve a la bodega.
+          description: Lo que devuelve a la bodega (limpio y sucio).
+          format: double
+          minimum: 0
+          type: number
+        soiled:
+          description: De lo devuelto, cuanto va sucio a lavanderia (solo lavables).
           format: double
           minimum: 0
           type: number
@@ -12109,8 +12816,11 @@ components:
           type:
             - string
             - "null"
+        can_close:
+          description: "Quien consulta puede cerrarla: el encargado (o quien asigna)."
+          type: boolean
         can_execute:
-          description: Quien consulta puede iniciarla y cerrarla.
+          description: Quien consulta puede iniciarla y trabajar en ella.
           type: boolean
         can_manage:
           description: Quien consulta puede reasignarla o validarla.
@@ -12165,6 +12875,13 @@ components:
           type:
             - string
             - "null"
+        helpers:
+          description: Subempleados. assignee es el encargado general.
+          items:
+            $ref: "#/components/schemas/TaskHelper"
+          type:
+            - array
+            - "null"
         id:
           format: uuid
           type: string
@@ -12187,6 +12904,12 @@ components:
           format: double
           type:
             - number
+            - "null"
+        my_helper_id:
+          description: El user_id de quien consulta si es subempleado de esta tarea.
+          format: uuid
+          type:
+            - string
             - "null"
         notes:
           type:
@@ -12252,6 +12975,11 @@ components:
           type:
             - array
             - "null"
+        title:
+          description: Nombre propio; sin el se muestra el tipo.
+          type:
+            - string
+            - "null"
         type:
           enum:
             - checkout_cleaning
@@ -12273,10 +13001,13 @@ components:
         - evidence
         - custody
         - can_execute
+        - can_close
+        - my_helper_id
         - can_manage
         - id
         - number
         - type
+        - title
         - status
         - priority
         - property_id
@@ -12289,6 +13020,7 @@ components:
         - building_name
         - assignee_id
         - assignee_name
+        - helpers
         - date
         - start
         - end
@@ -12331,6 +13063,83 @@ components:
       required:
         - created
       type: object
+    TaskHelper:
+      additionalProperties: false
+      properties:
+        areas:
+          description: Lo que tiene a cargo. Si coincide con una seccion del checklist, esos puntos son suyos.
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        done_at:
+          description: Cuando termino su parte.
+          format: date-time
+          type:
+            - string
+            - "null"
+        name:
+          type: string
+        user_id:
+          format: uuid
+          type: string
+      required:
+        - user_id
+        - name
+        - areas
+        - done_at
+      type: object
+    TaskHelperInput:
+      additionalProperties: false
+      properties:
+        areas:
+          description: Areas a cargo; vacio ayuda en toda la tarea.
+          items:
+            type: string
+          maxItems: 20
+          type:
+            - array
+            - "null"
+        user_id:
+          format: uuid
+          type: string
+      required:
+        - user_id
+      type: object
+    TaskHelpers:
+      additionalProperties: false
+      properties:
+        helpers:
+          items:
+            $ref: "#/components/schemas/TaskHelperInput"
+          maxItems: 20
+          type:
+            - array
+            - "null"
+      required:
+        - helpers
+      type: object
+    TaskItemInput:
+      additionalProperties: false
+      properties:
+        requires_before_after:
+          description: Exige foto de antes y de despues.
+          type: boolean
+        requires_photo:
+          type: boolean
+        section:
+          maxLength: 64
+          minLength: 1
+          type: string
+        text:
+          maxLength: 255
+          minLength: 1
+          type: string
+      required:
+        - section
+        - text
+      type: object
     TaskItemUpdate:
       additionalProperties: false
       properties:
@@ -12341,6 +13150,14 @@ components:
           type:
             - string
             - "null"
+      type: object
+    TaskPart:
+      additionalProperties: false
+      properties:
+        done:
+          type: boolean
+      required:
+        - done
       type: object
     TaskPhoto:
       additionalProperties: false
@@ -12419,6 +13236,13 @@ components:
           type:
             - string
             - "null"
+        helpers:
+          description: Subempleados. assignee es el encargado general.
+          items:
+            $ref: "#/components/schemas/TaskHelper"
+          type:
+            - array
+            - "null"
         id:
           format: uuid
           type: string
@@ -12500,6 +13324,11 @@ components:
           type:
             - array
             - "null"
+        title:
+          description: Nombre propio; sin el se muestra el tipo.
+          type:
+            - string
+            - "null"
         type:
           enum:
             - checkout_cleaning
@@ -12520,6 +13349,7 @@ components:
         - id
         - number
         - type
+        - title
         - status
         - priority
         - property_id
@@ -12532,6 +13362,7 @@ components:
         - building_name
         - assignee_id
         - assignee_name
+        - helpers
         - date
         - start
         - end
@@ -12592,6 +13423,135 @@ components:
       required:
         - lat
         - lng
+      type: object
+    TaskTemplateInput:
+      additionalProperties: false
+      properties:
+        assignee_id:
+          format: uuid
+          type:
+            - string
+            - "null"
+        end:
+          description: HH:MM
+          pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+          type: string
+        helpers:
+          items:
+            $ref: "#/components/schemas/TaskHelperInput"
+          maxItems: 20
+          type:
+            - array
+            - "null"
+        items:
+          items:
+            $ref: "#/components/schemas/TaskItemInput"
+          maxItems: 300
+          type:
+            - array
+            - "null"
+        name:
+          maxLength: 128
+          minLength: 1
+          type: string
+        notes:
+          maxLength: 2000
+          type:
+            - string
+            - "null"
+        priority:
+          default: normal
+          enum:
+            - normal
+            - high
+          type: string
+        start:
+          description: HH:MM
+          pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+          type: string
+        type:
+          enum:
+            - checkout_cleaning
+            - deep_cleaning
+            - touch_up
+            - inspection
+            - maintenance
+          type: string
+      required:
+        - name
+        - type
+        - start
+        - end
+        - items
+      type: object
+    TaskTemplateRead:
+      additionalProperties: false
+      properties:
+        assignee_id:
+          description: Encargado sugerido.
+          format: uuid
+          type:
+            - string
+            - "null"
+        end:
+          description: HH:MM
+          type: string
+        helpers:
+          items:
+            $ref: "#/components/schemas/TaskHelperInput"
+          type:
+            - array
+            - "null"
+        id:
+          format: uuid
+          type: string
+        items:
+          items:
+            $ref: "#/components/schemas/TaskItemInput"
+          type:
+            - array
+            - "null"
+        name:
+          type: string
+        notes:
+          type:
+            - string
+            - "null"
+        priority:
+          enum:
+            - normal
+            - high
+          type: string
+        start:
+          description: HH:MM
+          type: string
+        times_used:
+          format: int64
+          type: integer
+        type:
+          enum:
+            - checkout_cleaning
+            - deep_cleaning
+            - touch_up
+            - inspection
+            - maintenance
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+      required:
+        - id
+        - name
+        - type
+        - priority
+        - start
+        - end
+        - notes
+        - assignee_id
+        - helpers
+        - items
+        - times_used
+        - updated_at
       type: object
     TaskTimelineEvent:
       additionalProperties: false
@@ -14808,6 +15768,102 @@ paths:
       summary: Quién marcó ese día
       tags:
         - asistencia
+  /api/v1/attendance/justifications:
+    get:
+      description: Las mas nuevas primero, con el total por revisar.
+      operationId: list-attendance-justifications
+      parameters:
+        - description: Vacio = todas.
+          explode: false
+          in: query
+          name: status
+          schema:
+            description: Vacio = todas.
+            enum:
+              - pending
+              - accepted
+              - rejected
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            default: 100
+            format: int64
+            maximum: 500
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JustificationList"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Llegadas tarde justificadas
+      tags:
+        - asistencia
+  /api/v1/attendance/justifications/{justification_id}/decide:
+    post:
+      description: 409 si ya se decidio y no viene change. Avisa al colaborador.
+      operationId: decide-attendance-justification
+      parameters:
+        - in: path
+          name: justification_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JustificationDecide"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordRead"
+          description: OK
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Decidir si la justificación es válida
+      tags:
+        - asistencia
   /api/v1/attendance/me:
     get:
       operationId: my-attendance
@@ -14894,6 +15950,59 @@ paths:
       security:
         - bearerAuth: []
       summary: Corregir un marcaje
+      tags:
+        - asistencia
+  /api/v1/attendance/{record_id}/justification:
+    put:
+      description: Solo el propio marcaje, hasta 7 dias despues. Se puede corregir mientras nadie decida. Avisa a quien tenga hr.attendance.review.
+      operationId: justify-attendance
+      parameters:
+        - in: path
+          name: record_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Justify"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordRead"
+          description: OK
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Justificar mi llegada tarde
       tags:
         - asistencia
   /api/v1/audit:
@@ -19535,6 +20644,88 @@ paths:
       summary: Editar el articulo
       tags:
         - inventario
+  /api/v1/inventory/laundry:
+    get:
+      operationId: inventory-laundry
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LaundryBoard"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Control de sucios
+      tags:
+        - inventario
+    post:
+      description: soiled, wash y clean con inventory.checkout o inventory.manage; discard (con nota) con inventory.manage o inventory.reconcile. Todo o nada.
+      operationId: create-laundry-movement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LaundryChange"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Mover sucios
+      tags:
+        - inventario
+  /api/v1/inventory/linens:
+    get:
+      description: Disponibles, en custodia, sucios y en lavanderia. Precio y ultima compra solo con inventory.costs.
+      operationId: inventory-linens
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/LinenRow"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Blancos
+      tags:
+        - inventario
   /api/v1/inventory/me:
     get:
       description: Custodia propia, articulos y existencias para sacar, y mis solicitudes (app).
@@ -19613,6 +20804,157 @@ paths:
       security:
         - bearerAuth: []
       summary: Inventario completo
+      tags:
+        - inventario
+  /api/v1/inventory/purchases:
+    get:
+      description: Las 200 mas recientes, con sus facturas (URL en GET /files/{id}/url).
+      operationId: list-inventory-purchases
+      parameters:
+        - description: Solo las compras de ese articulo.
+          explode: false
+          in: query
+          name: item_id
+          schema:
+            description: Solo las compras de ese articulo.
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Purchase"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Compras
+      tags:
+        - inventario
+    post:
+      description: Suma los articulos a la bodega; new_item da de alta el articulo. La factura se sube antes como inventory/invoice.
+      operationId: create-inventory-purchase
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PurchaseCreate"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Purchase"
+          description: Created
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Registrar una compra
+      tags:
+        - inventario
+  /api/v1/inventory/purchases/{purchase_id}:
+    patch:
+      operationId: update-inventory-purchase
+      parameters:
+        - in: path
+          name: purchase_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PurchaseUpdate"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Purchase"
+          description: OK
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Corregir la compra o agregar facturas
+      tags:
+        - inventario
+  /api/v1/inventory/purchases/{purchase_id}/void:
+    post:
+      description: Resta sus articulos de la bodega; la compra queda en el historial.
+      operationId: void-inventory-purchase
+      parameters:
+        - in: path
+          name: purchase_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Anular una compra
       tags:
         - inventario
   /api/v1/inventory/restock-requests:
@@ -20573,6 +21915,66 @@ paths:
       security:
         - bearerAuth: []
       summary: Marcar todos como leidos
+      tags:
+        - avisos
+  /api/v1/notifications/sound:
+    get:
+      operationId: get-notification-sound
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SoundRead"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Sonido de mis avisos
+      tags:
+        - avisos
+    put:
+      description: Solo si la empresa lo permite (notification_sound_personal); si no, 403.
+      operationId: set-notification-sound
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SoundUpdate"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SoundRead"
+          description: OK
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Elegir mi sonido
       tags:
         - avisos
   /api/v1/notifications/{notification_id}/read:
@@ -24189,6 +25591,146 @@ paths:
       summary: Datos para trabajar sin conexion
       tags:
         - sync
+  /api/v1/task-templates:
+    get:
+      description: Las mas usadas primero. Se usan mandando template_id en POST /tasks.
+      operationId: list-task-templates
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/TaskTemplateRead"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearerAuth: []
+      summary: Plantillas de tareas
+      tags:
+        - tareas
+    post:
+      operationId: create-task-template
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskTemplateInput"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskTemplateRead"
+          description: Created
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Crear plantilla de tarea
+      tags:
+        - tareas
+  /api/v1/task-templates/{template_id}:
+    delete:
+      description: Las tareas ya creadas no cambian.
+      operationId: delete-task-template
+      parameters:
+        - in: path
+          name: template_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Borrar plantilla de tarea
+      tags:
+        - tareas
+    put:
+      operationId: update-task-template
+      parameters:
+        - in: path
+          name: template_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskTemplateInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskTemplateRead"
+          description: OK
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Cambiar plantilla de tarea
+      tags:
+        - tareas
   /api/v1/tasks:
     get:
       description: Del alcance (sus propiedades o asignadas a quien consulta), por dia y hora. Cada una trae su avance de checklist, insumos y linea de tiempo.
@@ -24285,7 +25827,7 @@ paths:
       tags:
         - tareas
     post:
-      description: Las limpiezas y las inspecciones copian el checklist de la propiedad (o el de por defecto).
+      description: Sin items, las limpiezas y las inspecciones copian el checklist de la propiedad (o el de por defecto). helpers son los subempleados del encargado (assignee_id).
       operationId: create-task
       requestBody:
         content:
@@ -24341,6 +25883,48 @@ paths:
       security:
         - bearerAuth: []
       summary: Personas que atienden tareas
+      tags:
+        - tareas
+  /api/v1/tasks/default-checklist:
+    get:
+      description: El de la propiedad o el de por defecto, para ajustarlo antes de crearla.
+      operationId: get-default-task-checklist
+      parameters:
+        - explode: false
+          in: query
+          name: property_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskChecklist"
+          description: OK
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Checklist que copiaria una tarea
       tags:
         - tareas
   /api/v1/tasks/generate-from-reservations:
@@ -24461,6 +26045,53 @@ paths:
       security:
         - bearerAuth: []
       summary: Cancelar
+      tags:
+        - tareas
+  /api/v1/tasks/{task_id}/checklist:
+    put:
+      description: Reemplaza los puntos y que fotos piden. Solo antes de iniciarla.
+      operationId: set-task-checklist
+      parameters:
+        - in: path
+          name: task_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskChecklist"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskDetail"
+          description: OK
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Checklist de la tarea
       tags:
         - tareas
   /api/v1/tasks/{task_id}/checklist/{item_id}:
@@ -24628,6 +26259,106 @@ paths:
       summary: Registrar insumos usados
       tags:
         - tareas
+  /api/v1/tasks/{task_id}/helpers:
+    put:
+      description: Reemplaza el equipo de una tarea abierta. El encargado (assignee_id) se cambia con reschedule.
+      operationId: set-task-helpers
+      parameters:
+        - in: path
+          name: task_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskHelpers"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskDetail"
+          description: OK
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Subempleados y sus areas
+      tags:
+        - tareas
+  /api/v1/tasks/{task_id}/my-part:
+    post:
+      description: Para el subempleado. Terminar exige los puntos y las fotos de sus areas; avisa al encargado.
+      operationId: set-task-my-part
+      parameters:
+        - in: path
+          name: task_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskPart"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskDetail"
+          description: OK
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Termine mi parte
+      tags:
+        - tareas
   /api/v1/tasks/{task_id}/reschedule:
     post:
       description: Con motivo. assignee_id null la deja sin asignar.
@@ -24723,7 +26454,7 @@ paths:
         - tareas
   /api/v1/tasks/{task_id}/start:
     post:
-      description: Requiere GPS. Solo el asignado (o quien asigna); sin asignado, la toma quien la inicia.
+      description: Requiere GPS. Solo el equipo de la tarea (o quien asigna); sin encargado, la toma quien la inicia.
       operationId: start-task
       parameters:
         - in: path
@@ -25256,7 +26987,7 @@ paths:
       tags:
         - empresa
     patch:
-      description: Los roles de sistema son de solo lectura (422).
+      description: De un rol de sistema solo se cambian los permisos; Administrador no se edita (422).
       operationId: update-role
       parameters:
         - in: path
@@ -25298,7 +27029,47 @@ paths:
           description: Internal Server Error
       security:
         - bearerAuth: []
-      summary: Editar rol personalizado
+      summary: Editar rol
+      tags:
+        - empresa
+  /api/v1/tenants/{tenant_id}/roles/{role_id}/reset:
+    post:
+      operationId: reset-role
+      parameters:
+        - in: path
+          name: tenant_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+        - in: path
+          name: role_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleRead"
+          description: OK
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Volver un rol de sistema a los permisos de ARGOS
       tags:
         - empresa
   /api/v1/tenants/{tenant_id}/settings:
@@ -25330,7 +27101,7 @@ paths:
       tags:
         - empresa
     patch:
-      description: Las banderas son de solo lectura (las define el plan).
+      description: Las banderas son de solo lectura (las define el plan). Colores y logos piden settings.appearance; el sonido de los avisos, settings.notifications; lo demas, tenant.settings.
       operationId: update-tenant-settings
       parameters:
         - in: path

@@ -146,7 +146,7 @@ type SettingsUpdate struct {
 func (in SettingsUpdate) requires() []authz.Permission {
 	var out []authz.Permission
 	if in.Name != nil || in.LegalName != nil || in.NIT != nil || in.Timezone != nil || in.Currency != nil ||
-		in.CheckinTime != nil || in.CheckoutTime != nil || in.CheckoutAlarmMinutes != nil || in.GuestInstructions != nil {
+		in.CheckinTime != nil || in.CheckoutTime != nil || in.CheckoutAlarmMinutes != nil || in.LateGraceMinutes != nil || in.GuestInstructions != nil {
 		out = append(out, authz.TenantSettings)
 	}
 	if in.LogoFileID != nil || in.RemoveLogo || in.WordmarkFileID != nil || in.RemoveWordmark || in.Brand != nil || in.RemoveBrand {

@@ -233,7 +233,7 @@ func registerRoles(grp huma.API, svc *authz.Service, guard *api.Guard) {
 
 	huma.Register(grp, huma.Operation{
 		OperationID: "update-role", Method: http.MethodPatch, Path: "/roles/{role_id}",
-		Summary: "Editar rol personalizado", Description: "Los roles de sistema son de solo lectura (422).",
+		Summary: "Editar rol", Description: "De un rol de sistema solo se cambian los permisos; Administrador no se edita (422).",
 		Middlewares: guard.RequirePermission(authz.RolesManage), Errors: []int{http.StatusUnprocessableEntity},
 	}, scoped(func(ctx context.Context, p auth.Principal, in *roleUpdateInput) (*roleOutput, error) {
 		out, err := svc.UpdateRole(ctx, actorOf(p), in.TenantID, in.RoleID, in.Body)

@@ -118,6 +118,7 @@ func TestSettingsByPermissionAndSound(t *testing.T) {
 	expect(t, e.do(http.MethodPatch, settings, cleaner, map[string]any{"brand": palette}), http.StatusOK)
 	expect(t, e.do(http.MethodPatch, settings, cleaner, map[string]any{"brand": palette, "nit": "1"}), http.StatusForbidden)
 	expect(t, e.do(http.MethodPatch, settings, cleaner, map[string]any{"notification_sound": "gota"}), http.StatusForbidden)
+	expect(t, e.do(http.MethodPatch, settings, cleaner, map[string]any{"late_grace_minutes": 120}), http.StatusForbidden)
 
 	bad := e.do(http.MethodPatch, settings, admin, map[string]any{"notification_sound": "sirena"})
 	expect(t, bad, http.StatusUnprocessableEntity)
@@ -135,6 +136,7 @@ func TestSettingsByPermissionAndSound(t *testing.T) {
 	}
 	defer conn.CloseNow()
 	read := func() string {
+		t.Helper()
 		_, raw, err := conn.Read(ctx)
 		if err != nil {
 			t.Fatal(err)
