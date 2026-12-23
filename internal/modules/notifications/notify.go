@@ -579,9 +579,11 @@ func (s *Service) sendPush(ctx context.Context, id uuid.UUID) error {
 func (s *Service) TaskReminders(ctx context.Context, q database.Querier, tenantID uuid.UUID) (int, error) {
 	rows, err := q.Query(ctx, `
 		WITH tz AS (SELECT timezone FROM shared.tenants WHERE id = $1)
-		SELECT t.id, t.assigned_to, p.code, p.name, to_char(t.window_start, 'HH24:MI')
-		FROM tasks t JOIN properties p ON p.id = t.property_id, tz
-		WHERE t.status = 'pending' AND t.assigned_to IS NOT NULL AND t.window_start IS NOT NULL
+		SELECT t.id, w.user_id, p.code, p.name, to_char(t.window_start, 'HH24:MI')
+		FROM tasks t JOIN properties p ON p.id = t.property_id
+		JOIN LATERAL (SELECT t.assigned_to AS user_id WHERE t.assigned_to IS NOT NULL
+		              UNION SELECT h.user_id FROM task_helpers h WHERE h.task_id = t.id) w ON true, tz
+		WHERE t.status = 'pending' AND t.window_start IS NOT NULL
 		  AND (t.scheduled_date + t.window_start) AT TIME ZONE tz.timezone BETWEEN $2::timestamptz AND $2::timestamptz + interval '30 minutes'
 		  AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.type = 'task_reminder' AND n.data->>'task_id' = t.id::text)`,
 		tenantID, s.now())
