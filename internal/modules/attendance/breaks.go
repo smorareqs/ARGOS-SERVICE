@@ -15,6 +15,7 @@ import (
 	"github.com/smorareqs/argos-service/internal/core/jobs"
 	"github.com/smorareqs/argos-service/internal/modules/authz"
 	"github.com/smorareqs/argos-service/internal/modules/notifications"
+	"github.com/smorareqs/argos-service/internal/modules/tasks"
 )
 
 // Desayuno y almuerzo: con la entrada abierta, el colaborador marca cuando
@@ -143,8 +144,14 @@ func (s *Service) StartBreak(ctx context.Context, actor authz.Actor, in BreakSta
 		}
 		at := s.now()
 		var id uuid.UUID
+		var started time.Time
 		if err := q.QueryRow(ctx, `INSERT INTO attendance_breaks (record_id, kind, started_at, allowed_minutes)
-			VALUES ($1, $2, greatest($3::timestamptz, $4::timestamptz), $5) RETURNING id`, r.ID, in.Kind, at, r.ClockInAt, allowed).Scan(&id); err != nil {
+			VALUES ($1, $2, greatest($3::timestamptz, $4::timestamptz), $5) RETURNING id, started_at`,
+			r.ID, in.Kind, at, r.ClockInAt, allowed).Scan(&id, &started); err != nil {
+			return RecordRead{}, err
+		}
+		// Mientras come no corre su tiempo en las tareas.
+		if err := tasks.PauseWork(ctx, q, actor.UserID, started); err != nil {
 			return RecordRead{}, err
 		}
 		if err := jobs.Enqueue(ctx, q, jobs.Job{
@@ -175,6 +182,9 @@ func (s *Service) EndBreak(ctx context.Context, actor authz.Actor) (RecordRead, 
 			_, err = q.Exec(ctx, `UPDATE attendance_breaks SET ended_at = $2, updated_at = now() WHERE id = $1`, b.ID, at)
 		}
 		if err != nil {
+			return RecordRead{}, err
+		}
+		if err := tasks.ResumeWork(ctx, q, actor.UserID, b.StartedAt, at); err != nil {
 			return RecordRead{}, err
 		}
 		return recordByID(ctx, q, r.ID)

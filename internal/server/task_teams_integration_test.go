@@ -280,6 +280,16 @@ func TestTaskWorkTimes(t *testing.T) {
 	if _, _, on := work(maria); !on {
 		t.Error("al volver de la pausa sigue")
 	}
+	// Lo mismo al marcar el desayuno en la asistencia.
+	expect(t, o.do(http.MethodPost, "/api/v1/attendance/clock-in", o.cleaner, gps), http.StatusCreated)
+	expect(t, o.do(http.MethodPost, "/api/v1/attendance/breaks/start", o.cleaner, map[string]any{"kind": "breakfast"}), http.StatusOK)
+	if _, _, on := work(maria); on {
+		t.Error("en el desayuno no corre")
+	}
+	expect(t, o.do(http.MethodPost, "/api/v1/attendance/breaks/end", o.cleaner, nil), http.StatusOK)
+	if _, _, on := work(maria); !on {
+		t.Error("al volver del desayuno sigue")
+	}
 	expect(t, o.do(http.MethodPost, url+"/complete", o.cleaner, gps), http.StatusOK)
 
 	// Devuelven solo el baño: le suma tiempo solo a quien lo hizo.
