@@ -13,7 +13,7 @@ mes): un solo servidor, sin balanceador ni base administrada.
 | Pieza | Qué es |
 | --- | --- |
 | CloudFront | HTTPS: `/api/*` va al servidor por la red privada (VPC origin) y lo demás a la web en S3 |
-| `argos.themis.com.gt` | Dirección de la API (`/api/v1`), la que usa la app. Fuera de `/api/*` responde 404: ahí no hay web |
+| `argos.themis.com.gt` | Dirección de la web y de la API (`/api/v1`). La de CloudFront también funciona |
 | EC2 `ARGOS` (`t4g.micro`) | `argos-api`, `argos-worker` y PostgreSQL 16 como servicios de systemd. La base vive en su propio disco |
 | S3 `argos-archivos-*` | Archivos de las empresas, con versiones por 14 días |
 | S3 `argos-operacion-*` | Respaldos (`respaldos/`, 30 días) y binarios desplegados (`despliegue/`, 90 días) |
@@ -30,9 +30,8 @@ aws ssm start-session --region us-east-2 --target <ServerId>   # entrar al servi
 
 * La dirección y los identificadores salen de `aws cloudformation describe-stacks --region us-east-2
   --stack-name ARGOS --query "Stacks[0].Outputs"`.
-* **Direcciones:** la web no lleva el nombre de Themis: hoy usa la dirección de CloudFront y tendrá un dominio
-  propio de ARGOS. Llama a la API por su mismo dominio, no por `argos.themis.com.gt`. El certificado de la
-  API vive en el stack `ARGOS-certificado` (`us-east-1`) y se renueva solo mientras exista su registro DNS.
+* **Dominio:** el DNS está en Route 53 y el certificado en el stack `ARGOS-certificado` (`us-east-1`); se renueva
+  solo mientras exista su registro de validación. Los enlaces de los correos usan esta dirección.
 * **PostgreSQL** solo acepta la IP autorizada, con TLS (`sslmode=require`) y con un usuario personal que
   lee y escribe en todos los schemas pero no cambia su estructura. Usuario y clave en
   `/argos/prod/db-persona-usuario` y `/argos/prod/db-persona-password`.
@@ -41,7 +40,7 @@ aws ssm start-session --region us-east-2 --target <ServerId>   # entrar al servi
   despliegue. Restaurar: copiar el `.dump` al servidor y `pg_restore --clean --if-exists -d argos`.
 * **Volver a la versión anterior:** `mv /opt/argos/argos.anterior /opt/argos/argos` y reiniciar los dos
   servicios (solo si el despliegue no trajo migraciones; si las trajo, restaurar también el respaldo).
-* **Mapa de Google y push:** guardar `/argos/prod/google-maps-key` (con el dominio de CloudFront entre
+* **Mapa de Google y push:** guardar `/argos/prod/google-maps-key` (con `argos.themis.com.gt` entre
   sus sitios permitidos) y `/argos/prod/fcm-credentials` (JSON de la cuenta de servicio) como
   `SecureString` y correr `infra/desplegar.sh backend`. Sin ellas, mapa ilustrado y push solo en el log.
 * **Si crece el uso:** cambiar `InstanceType` (reinicia el servidor unos minutos) o pasar la base a RDS con

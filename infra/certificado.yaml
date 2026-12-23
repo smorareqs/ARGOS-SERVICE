@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: "2010-09-09"
-Description: ARGOS - certificado de la direccion de la API. Va en us-east-1 porque CloudFront solo lee certificados de esa region.
+Description: ARGOS - certificado de argos.themis.com.gt. Va en us-east-1 porque CloudFront solo lee certificados de esa region.
 
 Parameters:
   ApiDomain: { Type: String }
