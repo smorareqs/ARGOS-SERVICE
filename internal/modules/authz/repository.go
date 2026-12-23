@@ -12,6 +12,7 @@ import (
 
 const selectMembershipView = `SELECT m.id AS membership_id, m.status,
        t.id AS tenant_id, t.name AS tenant_name, t.logo_key AS tenant_logo_key,
+       t.settings->'brand' AS tenant_brand, t.settings->>'wordmark_key' AS tenant_wordmark_key,
        t.schema_name AS tenant_schema, t.is_active AS tenant_active,
        t.timezone AS tenant_timezone, t.currency AS tenant_currency, t.features AS tenant_features,
        coalesce((SELECT s.status FROM shared.subscriptions s WHERE s.tenant_id = t.id), 'active') AS tenant_billing_status,

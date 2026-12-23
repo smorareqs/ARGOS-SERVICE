@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/smorareqs/argos-service/internal/core/branding"
 )
 
 // Tenant es un cliente u organizacion (tabla shared.tenants). Cada tenant
@@ -29,6 +31,33 @@ type Tenant struct {
 	Settings  map[string]any `db:"settings"`
 	CreatedAt time.Time      `db:"created_at"`
 	UpdatedAt time.Time      `db:"updated_at"`
+}
+
+// Claves de Settings con la marca de la empresa. Tambien las lee
+// authz.selectMembershipView para /auth/me.
+const (
+	settingBrand    = "brand"
+	settingWordmark = "wordmark_key"
+)
+
+// wordmarkKey es la clave S3 del logo horizontal, o nil.
+func (t Tenant) wordmarkKey() *string {
+	if key, ok := t.Settings[settingWordmark].(string); ok && key != "" {
+		return &key
+	}
+	return nil
+}
+
+// brand son los colores de la empresa, o nil si usa los de ARGOS.
+func (t Tenant) brand() *branding.Palette {
+	m, ok := t.Settings[settingBrand].(map[string]any)
+	if !ok {
+		return nil
+	}
+	color := func(name string) string { v, _ := m[name].(string); return v }
+	return &branding.Palette{
+		Primary: color("primary"), Accent: color("accent"), Action: color("action"), Background: color("background"),
+	}
 }
 
 // TenantStats son los numeros de una empresa para la lista de plataforma.

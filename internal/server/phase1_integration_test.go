@@ -523,6 +523,78 @@ func TestTenantSettings(t *testing.T) {
 	}
 }
 
+// Marca por empresa: colores y logo horizontal, visibles para cualquier
+// miembro en /auth/me y sin tocar a las demas empresas.
+func TestTenantBrand(t *testing.T) {
+	e := setup(t)
+	a, b := e.tenant("garrent", "Garrent"), e.tenant("costa_limpia", "Costa Limpia")
+	e.member("ana@garrent.gt", map[uuid.UUID]authz.RoleKey{a: authz.RoleAdmin})
+	e.member("beto@garrent.gt", map[uuid.UUID]authz.RoleKey{a: authz.RoleCleaner})
+	e.member("rosa@costa.gt", map[uuid.UUID]authz.RoleKey{b: authz.RoleAdmin})
+	admin, _ := e.session("ana@garrent.gt")
+	cleaner, _ := e.session("beto@garrent.gt")
+	other, _ := e.session("rosa@costa.gt")
+	settings := e.tenantPath(a, "/settings")
+	brandOf := func(token string) any {
+		me := e.do(http.MethodGet, "/api/v1/auth/me", token, nil)
+		expect(t, me, http.StatusOK)
+		return me.body["tenant"].(map[string]any)["brand"]
+	}
+
+	if got := brandOf(admin); got != nil {
+		t.Errorf("sin paleta se usan los colores de ARGOS: %v", got)
+	}
+	palette := map[string]any{"primary": "#12304e", "accent": "#709AA4", "action": "#12304E", "background": "#F4F3F2"}
+	expect(t, e.do(http.MethodPatch, settings, cleaner, map[string]any{"brand": palette}), http.StatusForbidden)
+	light := e.do(http.MethodPatch, settings, admin, map[string]any{
+		"brand": map[string]any{"primary": "#709AA4", "accent": "#709AA4", "action": "#12304E", "background": "#F4F3F2"},
+	})
+	expect(t, light, http.StatusUnprocessableEntity)
+	if field(light) != "body.brand.primary" {
+		t.Errorf("campo: %v", light.body)
+	}
+
+	saved := e.do(http.MethodPatch, settings, admin, map[string]any{"brand": palette})
+	expect(t, saved, http.StatusOK)
+	if got := saved.body["brand"].(map[string]any); got["primary"] != "#12304E" {
+		t.Errorf("guardado: %v", got)
+	}
+	// Otro cambio de la configuracion no borra la paleta.
+	expect(t, e.do(http.MethodPatch, settings, admin, map[string]any{"nit": "1234567-8"}), http.StatusOK)
+	if got, ok := brandOf(cleaner).(map[string]any); !ok || got["accent"] != "#709AA4" {
+		t.Errorf("la ve todo el equipo: %v", got)
+	}
+	if got := brandOf(other); got != nil {
+		t.Errorf("otra empresa no cambia: %v", got)
+	}
+	expect(t, e.do(http.MethodPatch, settings, admin, map[string]any{"remove_brand": true}), http.StatusOK)
+	if got := brandOf(admin); got != nil {
+		t.Errorf("remove_brand vuelve a ARGOS: %v", got)
+	}
+
+	// Logo horizontal: archivo propio de la empresa y de su tipo.
+	add := func(kind string) string {
+		var id string
+		if err := testDB.Pool().QueryRow(context.Background(), `INSERT INTO tenant_garrent.files (s3_key, module, kind, content_type, size_bytes, status)
+			VALUES ($1, 'tenant', $2, 'image/png', 10, 'ready') RETURNING id`,
+			"tenants/"+a.String()+"/tenant/2026/12/"+kind+".png", kind).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	wrong := e.do(http.MethodPatch, settings, admin, map[string]any{"wordmark_file_id": add("logo")})
+	expect(t, wrong, http.StatusUnprocessableEntity)
+	if field(wrong) != "body.wordmark_file_id" {
+		t.Errorf("campo: %v", wrong.body)
+	}
+	if set := e.do(http.MethodPatch, settings, admin, map[string]any{"wordmark_file_id": add("wordmark")}); set.body["wordmark_url"] == nil || set.body["logo_url"] != nil {
+		t.Errorf("logo horizontal: %v", set.body)
+	}
+	if off := e.do(http.MethodPatch, settings, admin, map[string]any{"remove_wordmark": true}); off.body["wordmark_url"] != nil {
+		t.Errorf("remove_wordmark: %v", off.body)
+	}
+}
+
 func TestPlatformAdministration(t *testing.T) {
 	e := setup(t)
 	a := e.tenant("garrent", "Garrent")
