@@ -20,7 +20,7 @@ type SubscriptionRead struct {
 	PlanKey            string       `json:"plan_key"`
 	PlanName           string       `json:"plan_name"`
 	Cycle              string       `json:"cycle" enum:"monthly,yearly"`
-	Price              float64      `json:"price" doc:"Precio del plan en el ciclo actual (IVA incluido)."`
+	Price              *float64     `json:"price" nullable:"true" doc:"Precio del plan en el ciclo actual (IVA incluido). null = sin definir: no se factura."`
 	Currency           string       `json:"currency"`
 	Limits             Limits       `json:"limits"`
 	Status             string       `json:"status" enum:"trialing,active,past_due,suspended,cancelled"`
