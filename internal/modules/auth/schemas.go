@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/smorareqs/argos-service/internal/core/branding"
 	"github.com/smorareqs/argos-service/internal/modules/authz"
 )
 
@@ -134,12 +135,15 @@ type MeUser struct {
 
 // MeTenant es la empresa activa en GET /auth/me.
 type MeTenant struct {
-	ID       uuid.UUID       `json:"id" format:"uuid"`
-	Name     string          `json:"name"`
-	LogoURL  *string         `json:"logo_url" nullable:"true"`
-	Timezone string          `json:"timezone"`
-	Currency string          `json:"currency"`
-	Features map[string]bool `json:"features"`
+	ID      uuid.UUID `json:"id" format:"uuid"`
+	Name    string    `json:"name"`
+	LogoURL *string   `json:"logo_url" nullable:"true"`
+	// Marca de la empresa. Sin ella, la web y la app usan la de ARGOS.
+	WordmarkURL *string           `json:"wordmark_url" nullable:"true" doc:"Logo horizontal para la barra superior."`
+	Brand       *branding.Palette `json:"brand" doc:"Colores de la empresa; null = los de ARGOS."`
+	Timezone    string            `json:"timezone"`
+	Currency    string            `json:"currency"`
+	Features    map[string]bool   `json:"features"`
 	// Fase 6: estado de la suscripcion y solo lectura.
 	BillingStatus string `json:"billing_status" enum:"trialing,active,past_due,suspended,cancelled"`
 	ReadOnly      bool   `json:"read_only" doc:"true: la empresa solo puede leer hasta ponerse al día (402 en escrituras)."`

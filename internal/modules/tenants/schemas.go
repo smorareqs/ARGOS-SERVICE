@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/smorareqs/argos-service/internal/core/branding"
 	"github.com/smorareqs/argos-service/internal/modules/authz"
 )
 
@@ -98,32 +99,38 @@ func NewTenantRead(t Tenant) TenantRead {
 
 // SettingsRead es la configuracion de la empresa (W-O1).
 type SettingsRead struct {
-	Name                 string          `json:"name"`
-	LegalName            string          `json:"legal_name"`
-	NIT                  string          `json:"nit"`
-	LogoURL              *string         `json:"logo_url" nullable:"true"`
-	Timezone             string          `json:"timezone"`
-	Currency             string          `json:"currency"`
-	CheckinTime          string          `json:"checkin_time" doc:"HH:MM"`
-	CheckoutTime         string          `json:"checkout_time" doc:"HH:MM"`
-	CheckoutAlarmMinutes int             `json:"checkout_alarm_minutes"`
-	GuestInstructions    string          `json:"guest_instructions"`
-	Features             map[string]bool `json:"features" doc:"Solo lectura: las define el plan contratado."`
+	Name                 string            `json:"name"`
+	LegalName            string            `json:"legal_name"`
+	NIT                  string            `json:"nit"`
+	LogoURL              *string           `json:"logo_url" nullable:"true"`
+	WordmarkURL          *string           `json:"wordmark_url" nullable:"true" doc:"Logo horizontal para la barra superior."`
+	Brand                *branding.Palette `json:"brand" doc:"Colores de la empresa; null = los de ARGOS."`
+	Timezone             string            `json:"timezone"`
+	Currency             string            `json:"currency"`
+	CheckinTime          string            `json:"checkin_time" doc:"HH:MM"`
+	CheckoutTime         string            `json:"checkout_time" doc:"HH:MM"`
+	CheckoutAlarmMinutes int               `json:"checkout_alarm_minutes"`
+	GuestInstructions    string            `json:"guest_instructions"`
+	Features             map[string]bool   `json:"features" doc:"Solo lectura: las define el plan contratado."`
 }
 
 // SettingsUpdate son los cambios que hace la empresa (campos omitidos no
 // cambian).
 type SettingsUpdate struct {
-	_                    struct{}   `additionalProperties:"true"`
-	Name                 *string    `json:"name,omitempty" maxLength:"255"`
-	LegalName            *string    `json:"legal_name,omitempty" maxLength:"255"`
-	NIT                  *string    `json:"nit,omitempty" maxLength:"32"`
-	Timezone             *string    `json:"timezone,omitempty" maxLength:"64"`
-	Currency             *string    `json:"currency,omitempty" maxLength:"3"`
-	CheckinTime          *string    `json:"checkin_time,omitempty" maxLength:"5"`
-	CheckoutTime         *string    `json:"checkout_time,omitempty" maxLength:"5"`
-	CheckoutAlarmMinutes *int       `json:"checkout_alarm_minutes,omitempty"`
-	GuestInstructions    *string    `json:"guest_instructions,omitempty" maxLength:"2000"`
-	LogoFileID           *uuid.UUID `json:"logo_file_id,omitempty" format:"uuid" doc:"Archivo subido con /files/presign-upload (module tenant, kind logo)."`
-	RemoveLogo           bool       `json:"remove_logo,omitempty"`
+	_                    struct{}          `additionalProperties:"true"`
+	Name                 *string           `json:"name,omitempty" maxLength:"255"`
+	LegalName            *string           `json:"legal_name,omitempty" maxLength:"255"`
+	NIT                  *string           `json:"nit,omitempty" maxLength:"32"`
+	Timezone             *string           `json:"timezone,omitempty" maxLength:"64"`
+	Currency             *string           `json:"currency,omitempty" maxLength:"3"`
+	CheckinTime          *string           `json:"checkin_time,omitempty" maxLength:"5"`
+	CheckoutTime         *string           `json:"checkout_time,omitempty" maxLength:"5"`
+	CheckoutAlarmMinutes *int              `json:"checkout_alarm_minutes,omitempty"`
+	GuestInstructions    *string           `json:"guest_instructions,omitempty" maxLength:"2000"`
+	LogoFileID           *uuid.UUID        `json:"logo_file_id,omitempty" format:"uuid" doc:"Archivo subido con /files/presign-upload (module tenant, kind logo)."`
+	RemoveLogo           bool              `json:"remove_logo,omitempty"`
+	WordmarkFileID       *uuid.UUID        `json:"wordmark_file_id,omitempty" format:"uuid" doc:"Archivo subido con /files/presign-upload (module tenant, kind wordmark)."`
+	RemoveWordmark       bool              `json:"remove_wordmark,omitempty"`
+	Brand                *branding.Palette `json:"brand,omitempty" doc:"Los cuatro colores juntos."`
+	RemoveBrand          bool              `json:"remove_brand,omitempty" doc:"true: vuelve a los colores de ARGOS."`
 }
