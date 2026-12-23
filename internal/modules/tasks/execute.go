@@ -328,7 +328,13 @@ func (s *Service) reconcile(ctx context.Context, q database.Querier, actor authz
 		if accounted-c.Quantity > 0.0005 {
 			return nil, ErrCustodyTooMuch.WithField(fmt.Sprintf("body.custody[%d]", i))
 		}
-		if err := inventory.ReturnFromCustody(ctx, q, actor.UserID, person, c.ItemID, d.Returned, warehouse, &t.ID, nil); err != nil {
+		if d.Soiled > 0 && (!c.Washable || d.Soiled-d.Returned > 0.0005) {
+			return nil, ErrCustodySoiled.WithField(fmt.Sprintf("body.custody[%d].soiled", i))
+		}
+		if err := inventory.SoilFromCustody(ctx, q, actor.UserID, person, c.ItemID, d.Soiled, warehouse, &t.ID); err != nil {
+			return nil, err
+		}
+		if err := inventory.ReturnFromCustody(ctx, q, actor.UserID, person, c.ItemID, d.Returned-d.Soiled, warehouse, &t.ID, nil); err != nil {
 			return nil, err
 		}
 		if d.Consumed > 0 {

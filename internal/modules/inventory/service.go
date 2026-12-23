@@ -110,6 +110,15 @@ func returnableCategory(c string) bool {
 	return c == "linens" || c == "keys"
 }
 
+// withField ubica un error del modulo en un campo; los demas pasan igual.
+func withField(err error, field string) error {
+	var ae *apperr.Error
+	if field != "" && errors.As(err, &ae) {
+		return ae.WithField(field)
+	}
+	return err
+}
+
 // round3 redondea a la precision de la base (numeric(12,3)).
 func round3(v float64) float64 {
 	if v < 0 {

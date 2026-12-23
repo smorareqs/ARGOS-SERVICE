@@ -89,6 +89,43 @@ type restockOutput struct {
 	Body inventory.RestockRequest
 }
 
+type linensOutput struct {
+	Body []inventory.LinenRow
+}
+
+type laundryOutput struct {
+	Body inventory.LaundryBoard
+}
+
+type laundryInput struct {
+	Body inventory.LaundryChange
+}
+
+type purchasesInput struct {
+	ItemID uuid.UUID `query:"item_id" format:"uuid" doc:"Solo las compras de ese articulo."`
+}
+
+type purchasesOutput struct {
+	Body []inventory.Purchase
+}
+
+type purchaseOutput struct {
+	Body inventory.Purchase
+}
+
+type purchaseCreateInput struct {
+	Body inventory.PurchaseCreate
+}
+
+type purchaseUpdateInput struct {
+	ID   uuid.UUID `path:"purchase_id" format:"uuid"`
+	Body inventory.PurchaseUpdate
+}
+
+type purchaseIDInput struct {
+	ID uuid.UUID `path:"purchase_id" format:"uuid"`
+}
+
 func registerInventory(v1 huma.API, svc *inventory.Service, guard *api.Guard) {
 	grp := huma.NewGroup(v1)
 	grp.UseSimpleModifier(func(op *huma.Operation) {
@@ -97,6 +134,7 @@ func registerInventory(v1 huma.API, svc *inventory.Service, guard *api.Guard) {
 	})
 	read := guard.RequirePermission(authz.InventoryRead)
 	manage := guard.RequirePermission(authz.InventoryManage)
+	costs := guard.RequirePermission(authz.InventoryCosts)
 	checkout := guard.RequireAnyPermission(authz.InventoryCheckout, authz.InventoryManage)
 	reconcile := guard.RequireAnyPermission(authz.InventoryReconcile, authz.InventoryManage)
 
@@ -198,5 +236,60 @@ func registerInventory(v1 huma.API, svc *inventory.Service, guard *api.Guard) {
 		Errors: []int{http.StatusNotFound, http.StatusUnprocessableEntity},
 	}, authed(func(ctx context.Context, p auth.Principal, in *restockDecisionInput) (*struct{}, error) {
 		return noContent(svc.SetRequest(ctx, p.Actor(), in.ID, in.Body))
+	}))
+	huma.Register(grp, huma.Operation{
+		OperationID: "inventory-linens", Method: http.MethodGet, Path: "/inventory/linens", Summary: "Blancos",
+		Description: "Disponibles, en custodia, sucios y en lavanderia. Precio y ultima compra solo con inventory.costs.",
+		Middlewares: read,
+	}, authed(func(ctx context.Context, p auth.Principal, _ *struct{}) (*linensOutput, error) {
+		out, err := svc.Linens(ctx, p.Actor())
+		return &linensOutput{Body: out}, err
+	}))
+	huma.Register(grp, huma.Operation{
+		OperationID: "inventory-laundry", Method: http.MethodGet, Path: "/inventory/laundry", Summary: "Control de sucios",
+		Middlewares: read,
+	}, authed(func(ctx context.Context, _ auth.Principal, _ *struct{}) (*laundryOutput, error) {
+		out, err := svc.Laundry(ctx)
+		return &laundryOutput{Body: out}, err
+	}))
+	huma.Register(grp, huma.Operation{
+		OperationID: "create-laundry-movement", Method: http.MethodPost, Path: "/inventory/laundry", Summary: "Mover sucios",
+		Description:   "soiled, wash y clean con inventory.checkout o inventory.manage; discard (con nota) con inventory.manage o inventory.reconcile. Todo o nada.",
+		DefaultStatus: http.StatusNoContent,
+		Middlewares:   guard.RequireAnyPermission(authz.InventoryCheckout, authz.InventoryManage, authz.InventoryReconcile),
+		Errors:        []int{http.StatusForbidden, http.StatusUnprocessableEntity},
+	}, authed(func(ctx context.Context, p auth.Principal, in *laundryInput) (*struct{}, error) {
+		return noContent(svc.MoveLaundry(ctx, p.Actor(), in.Body))
+	}))
+	huma.Register(grp, huma.Operation{
+		OperationID: "list-inventory-purchases", Method: http.MethodGet, Path: "/inventory/purchases", Summary: "Compras",
+		Description: "Las 200 mas recientes, con sus facturas (URL en GET /files/{id}/url).", Middlewares: costs,
+	}, authed(func(ctx context.Context, _ auth.Principal, in *purchasesInput) (*purchasesOutput, error) {
+		out, err := svc.Purchases(ctx, optionalID(in.ItemID))
+		return &purchasesOutput{Body: out}, err
+	}))
+	huma.Register(grp, huma.Operation{
+		OperationID: "create-inventory-purchase", Method: http.MethodPost, Path: "/inventory/purchases", Summary: "Registrar una compra",
+		Description:   "Suma los articulos a la bodega; new_item da de alta el articulo. La factura se sube antes como inventory/invoice.",
+		DefaultStatus: http.StatusCreated, Middlewares: costs, Errors: []int{http.StatusUnprocessableEntity},
+	}, authed(func(ctx context.Context, p auth.Principal, in *purchaseCreateInput) (*purchaseOutput, error) {
+		out, err := svc.CreatePurchase(ctx, p.Actor(), in.Body)
+		return &purchaseOutput{Body: out}, err
+	}))
+	huma.Register(grp, huma.Operation{
+		OperationID: "update-inventory-purchase", Method: http.MethodPatch, Path: "/inventory/purchases/{purchase_id}",
+		Summary: "Corregir la compra o agregar facturas", Middlewares: costs,
+		Errors: []int{http.StatusNotFound, http.StatusUnprocessableEntity},
+	}, authed(func(ctx context.Context, p auth.Principal, in *purchaseUpdateInput) (*purchaseOutput, error) {
+		out, err := svc.UpdatePurchase(ctx, p.Actor(), in.ID, in.Body)
+		return &purchaseOutput{Body: out}, err
+	}))
+	huma.Register(grp, huma.Operation{
+		OperationID: "void-inventory-purchase", Method: http.MethodPost, Path: "/inventory/purchases/{purchase_id}/void",
+		Summary: "Anular una compra", Description: "Resta sus articulos de la bodega; la compra queda en el historial.",
+		DefaultStatus: http.StatusNoContent, Middlewares: costs,
+		Errors: []int{http.StatusNotFound, http.StatusUnprocessableEntity},
+	}, authed(func(ctx context.Context, p auth.Principal, in *purchaseIDInput) (*struct{}, error) {
+		return noContent(svc.VoidPurchase(ctx, p.Actor(), in.ID))
 	}))
 }

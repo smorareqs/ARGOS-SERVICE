@@ -118,6 +118,11 @@ var Rules = map[string]Rule{
 		Read:  []authz.Permission{authz.HRRequestsTeam, authz.HRRequestsManage},
 		Types: append([]string{"application/pdf"}, imageTypes...), MaxBytes: 10 << 20, Private: true,
 	},
+	// Factura de una compra de inventario (blancos y demas): foto o PDF.
+	"inventory/invoice": {
+		Upload: authz.InventoryCosts, Read: []authz.Permission{authz.InventoryCosts},
+		Types: append([]string{"application/pdf"}, imageTypes...), MaxBytes: 15 << 20,
+	},
 	// Foto opcional al marcar entrada o salida (fase 5, Persona B, app B15).
 	// La ve quien administra la asistencia y la propia persona (su historial).
 	"attendance/selfie": {

@@ -89,6 +89,7 @@ var (
 	ErrPhotosMissing    = apperr.New(apperr.KindValidation, "Faltan fotos obligatorias del checklist.")
 	ErrCustodyMissing   = apperr.New(apperr.KindValidation, "Indica qué devuelves, qué usaste y qué te quedas de cada artículo en custodia.")
 	ErrCustodyUnknown   = apperr.New(apperr.KindValidation, "Ese artículo no está en tu custodia.")
+	ErrCustodySoiled    = apperr.New(apperr.KindValidation, "Lo sucio no puede pasar de lo que devuelves, y solo aplica a lo que se lava.")
 	ErrCustodyConsumed  = apperr.New(apperr.KindValidation, "Los blancos y las llaves no se consumen: indica cuántos devuelves o te quedas.")
 	ErrCustodyTooMuch   = apperr.New(apperr.KindValidation, "Declaras más de lo que tienes en custodia.")
 )

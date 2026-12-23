@@ -18,6 +18,9 @@ type InventoryItem struct {
 	Min        float64   `db:"min" json:"min" doc:"Existencia minima por bodega (alerta low_stock)."`
 	Total      float64   `db:"total" json:"total" doc:"Existencia sumada de todas las bodegas."`
 	Returnable bool      `db:"returnable" json:"returnable" doc:"Se devuelve completo al cerrar una tarea (blancos, llaves)."`
+	Washable   bool      `db:"washable" json:"washable" doc:"Lleva control de sucios (por defecto, los blancos)."`
+	Dirty      float64   `db:"dirty" json:"dirty" doc:"Sucio, por lavar (no cuenta en total)."`
+	Washing    float64   `db:"washing" json:"washing" doc:"En lavanderia (no cuenta en total)."`
 	IsActive   bool      `db:"is_active" json:"is_active"`
 }
 
@@ -41,7 +44,7 @@ type StockRow struct {
 type InventoryMovement struct {
 	ID         uuid.UUID `db:"id" json:"id" format:"uuid"`
 	At         time.Time `db:"at" json:"at"`
-	Type       string    `db:"type" json:"type" enum:"entry,checkout,return,transfer,adjustment,consumption"`
+	Type       string    `db:"type" json:"type" enum:"entry,checkout,return,transfer,adjustment,consumption,soiled,wash,clean,discard"`
 	ItemID     uuid.UUID `db:"item_id" json:"item_id" format:"uuid"`
 	ItemName   string    `db:"item_name" json:"item_name"`
 	Qty        float64   `db:"qty" json:"qty"`
@@ -59,6 +62,7 @@ type CustodyItem struct {
 	ItemName   string    `db:"item_name" json:"item_name"`
 	Category   string    `db:"category" json:"category"`
 	Returnable bool      `db:"returnable" json:"returnable"`
+	Washable   bool      `db:"washable" json:"washable" doc:"Puede devolverse sucio."`
 	Unit       string    `db:"unit" json:"unit"`
 	Qty        float64   `db:"qty" json:"qty"`
 	Since      time.Time `db:"since" json:"since"`
@@ -129,6 +133,7 @@ type InventoryItemCreate struct {
 	Unit       string  `json:"unit" minLength:"1" maxLength:"16"`
 	Min        float64 `json:"min" minimum:"0"`
 	Returnable *bool   `json:"returnable,omitempty" doc:"Por defecto: blancos y llaves."`
+	Washable   *bool   `json:"washable,omitempty" doc:"Lleva control de sucios. Por defecto: blancos."`
 }
 
 // InventoryItemUpdate es el cuerpo de PATCH /inventory/items/{id}.
@@ -139,6 +144,7 @@ type InventoryItemUpdate struct {
 	Unit       *string                `json:"unit,omitempty" minLength:"1" maxLength:"16"`
 	Min        *float64               `json:"min,omitempty" minimum:"0"`
 	Returnable *bool                  `json:"returnable,omitempty"`
+	Washable   *bool                  `json:"washable,omitempty"`
 	IsActive   *bool                  `json:"is_active,omitempty"`
 }
 

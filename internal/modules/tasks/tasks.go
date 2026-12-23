@@ -209,7 +209,7 @@ func (s *Service) detail(ctx context.Context, q database.Querier, actor authz.Ac
 	d.Custody = make([]TaskCustodyLine, 0, len(custody))
 	for _, c := range custody {
 		d.Custody = append(d.Custody, TaskCustodyLine{ItemID: c.ItemID, Name: c.Name, Unit: c.Unit, Category: c.Category,
-			Returnable: c.Returnable, Quantity: c.Quantity})
+			Returnable: c.Returnable, Washable: c.Washable, Quantity: c.Quantity})
 	}
 	d.CanExecute = actor.Permissions[authz.TasksExecute] &&
 		(t.AssigneeID == nil || *t.AssigneeID == actor.UserID || actor.Permissions[authz.TasksAssign])

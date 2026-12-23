@@ -98,6 +98,7 @@ type TaskCustodyLine struct {
 	Unit       string    `db:"unit" json:"unit"`
 	Category   string    `db:"category" json:"category"`
 	Returnable bool      `db:"returnable" json:"returnable" doc:"Blancos y llaves: se devuelven completos."`
+	Washable   bool      `db:"washable" json:"washable" doc:"Puede devolverse sucio (blancos)."`
 	Quantity   float64   `db:"quantity" json:"quantity"`
 }
 
@@ -198,7 +199,8 @@ type TaskConsumptions struct {
 // TaskCustodyReturn es la declaracion de un articulo en custodia al cerrar.
 type TaskCustodyReturn struct {
 	ItemID   uuid.UUID `json:"item_id" format:"uuid"`
-	Returned float64   `json:"returned" minimum:"0" doc:"Lo que devuelve a la bodega."`
+	Returned float64   `json:"returned" minimum:"0" doc:"Lo que devuelve a la bodega (limpio y sucio)."`
+	Soiled   float64   `json:"soiled,omitempty" minimum:"0" doc:"De lo devuelto, cuanto va sucio a lavanderia (solo lavables)."`
 	Consumed float64   `json:"consumed" minimum:"0" doc:"Lo que gasto (solo consumibles)."`
 	Kept     float64   `json:"kept" minimum:"0" doc:"Lo que se queda para su siguiente tarea."`
 }
