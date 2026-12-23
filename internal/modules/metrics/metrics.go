@@ -15,7 +15,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"math"
 	"time"
 
 	"github.com/google/uuid"
@@ -48,13 +47,24 @@ type PersonMetrics struct {
 	RoleKey             string     `db:"role_key" json:"role_key"`
 	Cleanings           int        `db:"cleanings" json:"cleanings"`
 	OnTime              int        `db:"on_time" json:"on_time" doc:"0-100: terminadas sin retraso."`
-	AvgMinutes          int        `db:"avg_minutes" json:"avg_minutes"`
+	AvgMinutes          int        `db:"avg_minutes" json:"avg_minutes" doc:"Su propio tiempo por limpieza, con sus correcciones."`
 	Late                int        `db:"late" json:"late"`
 	Returned            int        `db:"returned" json:"returned" doc:"Veces que el supervisor la devolvio."`
 	ChecklistCompliance float64    `db:"checklist_compliance" json:"checklist_compliance" doc:"0-100: puntos del checklist hechos."`
 	TicketsReported     int        `db:"tickets_reported" json:"tickets_reported"`
+	TeamCleanings       int        `db:"team_cleanings" json:"team_cleanings" doc:"De esas limpiezas, cuantas fueron en equipo."`
+	ReworkMinutes       int        `db:"rework_minutes" json:"rework_minutes" doc:"Tiempo total corrigiendo lo que le devolvieron."`
+	Areas               []AreaTime `db:"areas" json:"areas" doc:"Su tiempo por area en las limpiezas en equipo."`
 	Rank                int        `db:"-" json:"rank" doc:"Puesto entre los de su rol (1 = mejor)."`
 	RankOf              int        `db:"-" json:"rank_of" doc:"Cuantos hay en su rol."`
+}
+
+// AreaTime es lo que tarda una persona en su parte. Quien tuvo varias areas a
+// la vez las ve juntas ("Baño, Cocina").
+type AreaTime struct {
+	Area       string `json:"area"`
+	Cleanings  int    `json:"cleanings"`
+	AvgMinutes int    `json:"avg_minutes" doc:"Promedio por limpieza, con sus correcciones."`
 }
 
 // DayCount es un dia de la serie.
@@ -84,11 +94,11 @@ type Board struct {
 
 // BoardTotals resume el rango.
 type BoardTotals struct {
-	Cleanings  int `json:"cleanings"`
-	OnTime     int `json:"on_time"`
-	AvgMinutes int `json:"avg_minutes"`
-	Late       int `json:"late"`
-	Returned   int `json:"returned"`
+	Cleanings  int `db:"cleanings" json:"cleanings" doc:"La limpieza en equipo cuenta una sola vez."`
+	OnTime     int `db:"on_time" json:"on_time"`
+	AvgMinutes int `db:"avg_minutes" json:"avg_minutes"`
+	Late       int `db:"late" json:"late"`
+	Returned   int `db:"returned" json:"returned"`
 }
 
 // MyMetrics es GET /metrics/me (app B21).
@@ -158,16 +168,38 @@ func span(r string, today time.Time) (time.Time, time.Time, error) {
 func day(t time.Time) string { return t.Format(time.DateOnly) }
 
 // finished son las limpiezas terminadas del rango dentro del alcance. Usa
-// $1 desde, $2 hasta, $3 todas las propiedades y $4 sus ids.
+// $1 desde, $2 hasta, $3 todas las propiedades y $4 sus ids. `fin` tiene una
+// fila por limpieza (seconds: tiempo en que alguien trabajo) y `part` una por
+// integrante: la limpieza en equipo cuenta para todos, cada quien con su
+// tiempo. Las limpiezas sin tramos (anteriores a task_work) usan inicio a fin.
 const finished = `
 	tz AS (SELECT ` + tenantTZ + ` AS name),
 	fin AS (
-		SELECT t.id, t.assigned_to AS user_id, t.property_id, t.is_late, t.started_at, t.finished_at,
+		SELECT t.id, t.assigned_to, t.property_id, t.is_late,
+		       coalesce((SELECT extract(epoch FROM sum(upper(r) - lower(r)))
+		                 FROM (SELECT unnest(range_agg(tstzrange(w.started_at, w.ended_at))) AS r
+		                       FROM task_work w WHERE w.task_id = t.id AND w.ended_at IS NOT NULL) spans),
+		                extract(epoch FROM t.finished_at - t.started_at)) AS seconds,
+		       EXISTS (SELECT 1 FROM task_work w WHERE w.task_id = t.id) AS timed,
+		       EXISTS (SELECT 1 FROM task_helpers h WHERE h.task_id = t.id) AS team,
 		       (t.finished_at AT TIME ZONE tz.name)::date AS day
 		FROM tasks t CROSS JOIN tz
 		WHERE t.type = 'cleaning' AND t.status IN ('done', 'validated') AND t.assigned_to IS NOT NULL
 		  AND t.finished_at IS NOT NULL AND (t.finished_at AT TIME ZONE tz.name)::date BETWEEN $1::date AND $2::date
 		  AND ($3::bool OR t.property_id = ANY($4::uuid[]))
+	),
+	part AS (
+		SELECT f.id, m.user_id, f.day, f.is_late, f.team,
+		       CASE WHEN f.timed THEN w.seconds WHEN m.user_id = f.assigned_to THEN f.seconds END AS seconds,
+		       coalesce(w.rework, 0) AS rework, w.area
+		FROM fin f
+		CROSS JOIN LATERAL (SELECT f.assigned_to AS user_id
+		                    UNION SELECT h.user_id FROM task_helpers h WHERE h.task_id = f.id) m
+		LEFT JOIN LATERAL (
+			SELECT extract(epoch FROM sum(tw.ended_at - tw.started_at)) AS seconds,
+			       extract(epoch FROM sum(tw.ended_at - tw.started_at) FILTER (WHERE tw.rework)) AS rework,
+			       (array_agg(array_to_string(tw.areas, ', ') ORDER BY tw.rework, tw.started_at DESC))[1] AS area
+			FROM task_work tw WHERE tw.task_id = f.id AND tw.user_id = m.user_id AND tw.ended_at IS NOT NULL) w ON true
 	)`
 
 // people calcula las cifras por persona. Con all incluye a los colaboradores
@@ -177,14 +209,15 @@ func people(ctx context.Context, q database.Querier, from, to time.Time, scope a
 	rows, err := q.Query(ctx, `
 		WITH `+finished+`,
 		who AS (
-			SELECT user_id FROM fin
+			SELECT user_id FROM part
 			UNION
 			SELECT e.user_id FROM employees e WHERE $3::bool AND (e.termination_date IS NULL OR e.termination_date >= $1)
 		)
 		SELECT w.user_id AS id, e.id AS employee_id, coalesce(u.full_name, u.email) AS name,
 		       coalesce(r.name, '') AS role, coalesce(r.key, '') AS role_key,
 		       s.cleanings, s.on_time, s.avg_minutes, s.late, ret.n AS returned,
-		       cl.pct AS checklist_compliance, tk.n AS tickets_reported
+		       cl.pct AS checklist_compliance, tk.n AS tickets_reported,
+		       s.team_cleanings, s.rework_minutes, ar.list AS areas
 		FROM who w
 		CROSS JOIN tz
 		JOIN shared.users u ON u.id = w.user_id
@@ -197,18 +230,28 @@ func people(ctx context.Context, q database.Querier, from, to time.Time, scope a
 		CROSS JOIN LATERAL (
 			SELECT count(*)::int AS cleanings,
 			       coalesce(round(100.0 * count(*) FILTER (WHERE NOT f.is_late) / nullif(count(*), 0)), 0)::int AS on_time,
-			       coalesce(round(avg(extract(epoch FROM f.finished_at - f.started_at) / 60)
-			                 FILTER (WHERE f.started_at IS NOT NULL)), 0)::int AS avg_minutes,
-			       count(*) FILTER (WHERE f.is_late)::int AS late
-			FROM fin f WHERE f.user_id = w.user_id) s
+			       coalesce(round(avg(f.seconds) / 60), 0)::int AS avg_minutes,
+			       count(*) FILTER (WHERE f.is_late)::int AS late,
+			       count(*) FILTER (WHERE f.team)::int AS team_cleanings,
+			       coalesce(round(sum(f.rework) / 60), 0)::int AS rework_minutes
+			FROM part f WHERE f.user_id = w.user_id) s
+		CROSS JOIN LATERAL (
+			SELECT coalesce(json_agg(json_build_object('area', x.area, 'cleanings', x.n, 'avg_minutes', x.minutes)
+			                         ORDER BY x.n DESC, x.area), '[]'::json) AS list
+			FROM (SELECT f.area, count(*)::int AS n, round(avg(f.seconds) / 60)::int AS minutes
+			      FROM part f WHERE f.user_id = w.user_id AND f.area <> '' AND f.seconds IS NOT NULL
+			      GROUP BY f.area) x) ar
 		CROSS JOIN LATERAL (
 			SELECT count(*)::int AS n FROM task_events ev JOIN tasks t2 ON t2.id = ev.task_id
-			WHERE ev.type = 'returned' AND t2.assigned_to = w.user_id
+			WHERE ev.type = 'returned'
+			  -- A quien le toco corregir; los eventos viejos no lo dicen.
+			  AND CASE WHEN ev.data ? 'user_ids' THEN ev.data->'user_ids' ? w.user_id::text
+			           ELSE t2.assigned_to = w.user_id END
 			  AND (ev.created_at AT TIME ZONE tz.name)::date BETWEEN $1 AND $2
 			  AND ($3::bool OR t2.property_id = ANY($4::uuid[]))) ret
 		CROSS JOIN LATERAL (
 			SELECT coalesce(round(100.0 * count(*) FILTER (WHERE ci.is_done) / nullif(count(*), 0), 1), 0)::float8 AS pct
-			FROM task_checklist_items ci JOIN fin f ON f.id = ci.task_id WHERE f.user_id = w.user_id) cl
+			FROM task_checklist_items ci JOIN part f ON f.id = ci.task_id WHERE f.user_id = w.user_id) cl
 		CROSS JOIN LATERAL (
 			SELECT count(*)::int AS n FROM maintenance_tickets mt
 			WHERE mt.reported_by_user_id = w.user_id
@@ -238,36 +281,40 @@ func rank(list []PersonMetrics) {
 	}
 }
 
-func totals(list []PersonMetrics) BoardTotals {
-	var t BoardTotals
-	var onTime, minutes float64
-	var timed int
-	for _, p := range list {
-		t.Cleanings += p.Cleanings
-		t.Late += p.Late
-		t.Returned += p.Returned
-		onTime += float64(p.OnTime * p.Cleanings)
-		if p.AvgMinutes > 0 {
-			minutes += float64(p.AvgMinutes * p.Cleanings)
-			timed += p.Cleanings
-		}
+// totals resume el rango contando cada limpieza una sola vez, aunque la
+// hicieran varios. Con staff solo cuenta las de colaboradores con ficha.
+func totals(ctx context.Context, q database.Querier, from, to time.Time, scope authz.PropertyScope, staff bool) (BoardTotals, error) {
+	all, ids := scope.SQLArgs()
+	rows, err := q.Query(ctx, `
+		WITH `+finished+`,
+		mine AS (
+			SELECT * FROM fin f WHERE NOT $5::bool OR EXISTS (
+				SELECT 1 FROM part p JOIN employees e ON e.user_id = p.user_id WHERE p.id = f.id))
+		SELECT count(*)::int AS cleanings,
+		       coalesce(round(100.0 * count(*) FILTER (WHERE NOT is_late) / nullif(count(*), 0)), 0)::int AS on_time,
+		       coalesce(round(avg(seconds) / 60), 0)::int AS avg_minutes,
+		       count(*) FILTER (WHERE is_late)::int AS late,
+		       (SELECT count(*)::int FROM task_events ev JOIN tasks t ON t.id = ev.task_id CROSS JOIN tz
+		        WHERE ev.type = 'returned' AND t.assigned_to IS NOT NULL
+		          AND (ev.created_at AT TIME ZONE tz.name)::date BETWEEN $1 AND $2
+		          AND ($3::bool OR t.property_id = ANY($4::uuid[]))
+		          AND (NOT $5::bool OR EXISTS (
+		               SELECT 1 FROM employees e WHERE e.user_id = t.assigned_to
+		                  OR e.user_id IN (SELECT h.user_id FROM task_helpers h WHERE h.task_id = t.id)))) AS returned
+		FROM mine`, day(from), day(to), all, ids, staff)
+	if err != nil {
+		return BoardTotals{}, err
 	}
-	if t.Cleanings > 0 {
-		t.OnTime = int(math.Round(onTime / float64(t.Cleanings)))
-	}
-	if timed > 0 {
-		t.AvgMinutes = int(math.Round(minutes / float64(timed)))
-	}
-	return t
+	return pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[BoardTotals])
 }
 
 func perDay(ctx context.Context, q database.Querier, from, to time.Time, scope authz.PropertyScope, user *uuid.UUID) ([]DayCount, error) {
 	all, ids := scope.SQLArgs()
 	rows, err := q.Query(ctx, `
 		WITH `+finished+`
-		SELECT to_char(d, 'YYYY-MM-DD') AS date, count(f.id)::int AS count
+		SELECT to_char(d, 'YYYY-MM-DD') AS date, count(DISTINCT f.id)::int AS count
 		FROM generate_series($1::date, $2::date, interval '1 day') d
-		LEFT JOIN fin f ON f.day = d::date AND ($5::uuid IS NULL OR f.user_id = $5)
+		LEFT JOIN part f ON f.day = d::date AND ($5::uuid IS NULL OR f.user_id = $5)
 		GROUP BY d ORDER BY d`, day(from), day(to), all, ids, user)
 	if err != nil {
 		return nil, err
@@ -280,8 +327,7 @@ func properties(ctx context.Context, q database.Querier, from, to time.Time, sco
 	rows, err := q.Query(ctx, `
 		WITH `+finished+`
 		SELECT p.code, p.name, count(*)::int AS cleanings,
-		       coalesce(round(avg(extract(epoch FROM f.finished_at - f.started_at) / 60)
-		                 FILTER (WHERE f.started_at IS NOT NULL)), 0)::int AS avg_minutes
+		       coalesce(round(avg(f.seconds) / 60), 0)::int AS avg_minutes
 		FROM fin f JOIN properties p ON p.id = f.property_id
 		GROUP BY p.code, p.name ORDER BY 3 DESC, 1`, day(from), day(to), all, ids)
 	if err != nil {
@@ -318,7 +364,9 @@ func (s *Service) Board(ctx context.Context, actor authz.Actor, r string) (Board
 		if out.Properties, err = properties(ctx, q, from, to, scope); err != nil {
 			return Board{}, err
 		}
-		out.Totals = totals(out.People)
+		if out.Totals, err = totals(ctx, q, from, to, scope, false); err != nil {
+			return Board{}, err
+		}
 		return out, nil
 	})
 }
@@ -353,7 +401,11 @@ func (s *Service) Team(ctx context.Context, actor authz.Actor, r string) (Team, 
 			}
 		}
 		rank(team)
-		return Team{Range: r, From: day(from), To: day(to), People: team, Totals: totals(team)}, nil
+		sums, err := totals(ctx, q, from, to, scope, true)
+		if err != nil {
+			return Team{}, err
+		}
+		return Team{Range: r, From: day(from), To: day(to), People: team, Totals: sums}, nil
 	})
 }
 
@@ -390,7 +442,7 @@ func (s *Service) Me(ctx context.Context, actor authz.Actor, r string) (MyMetric
 				actor.UserID).Scan(&emp, &name); err != nil {
 				return MyMetrics{}, err
 			}
-			out.Me = PersonMetrics{ID: actor.UserID, EmployeeID: emp, Name: name}
+			out.Me = PersonMetrics{ID: actor.UserID, EmployeeID: emp, Name: name, Areas: []AreaTime{}}
 		}
 		// Tendencia: el rango anterior del mismo largo.
 		length := int(to.Sub(from).Hours()/24) + 1
@@ -402,7 +454,7 @@ func (s *Service) Me(ctx context.Context, actor authz.Actor, r string) (MyMetric
 		if len(prev) > 0 {
 			out.Previous = prev[0]
 		} else {
-			out.Previous = PersonMetrics{ID: actor.UserID, Name: out.Me.Name}
+			out.Previous = PersonMetrics{ID: actor.UserID, Name: out.Me.Name, Areas: []AreaTime{}}
 		}
 		if out.PerDay, err = perDay(ctx, q, from, to, all, &actor.UserID); err != nil {
 			return MyMetrics{}, err

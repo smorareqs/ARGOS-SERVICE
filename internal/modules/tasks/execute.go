@@ -75,6 +75,9 @@ func (s *Service) Start(ctx context.Context, actor authz.Actor, id uuid.UUID, in
 		if err != nil {
 			return TaskDetail{}, err
 		}
+		if err := startWork(ctx, q, t, actor.UserID, s.moment(in.At)); err != nil {
+			return TaskDetail{}, err
+		}
 		return s.detail(ctx, q, actor, t)
 	})
 }
@@ -102,6 +105,12 @@ func (s *Service) UpdateItem(ctx context.Context, actor authz.Actor, id, itemID 
 		}
 		if err := canTouch(actor, cur, section); err != nil {
 			return TaskChecklistItem{}, err
+		}
+		// Quien marca un punto sin haber empezado su parte, la empieza aqui.
+		if h, ok := cur.helper(actor.UserID); !ok || h.DoneAt == nil {
+			if err := startWork(ctx, q, cur, actor.UserID, s.moment(in.At)); err != nil {
+				return TaskChecklistItem{}, err
+			}
 		}
 		var notes *string
 		if in.Notes.Sent && !in.Notes.Null {
@@ -226,6 +235,13 @@ func (s *Service) Complete(ctx context.Context, actor authz.Actor, id uuid.UUID,
 		}
 		parts, err := s.reconcile(ctx, q, actor, person, cur, in.Custody)
 		if err != nil {
+			return TaskDetail{}, err
+		}
+		at := s.moment(in.At)
+		if err := stopWork(ctx, q, id, actor.UserID, at); err != nil {
+			return TaskDetail{}, err
+		}
+		if err := stopAll(ctx, q, id, at, false); err != nil {
 			return TaskDetail{}, err
 		}
 		notes := trimmed(in.Notes)

@@ -44,7 +44,8 @@ type TaskHelpers struct {
 
 // TaskPart es el cuerpo de POST /tasks/{id}/my-part.
 type TaskPart struct {
-	Done bool `json:"done"`
+	Done bool       `json:"done" doc:"true: termine mi parte. false: empiezo (o retomo) mi parte."`
+	At   *time.Time `json:"at,omitempty" nullable:"true" doc:"Hora del telefono, si se hizo sin conexion."`
 }
 
 // TaskItemInput es un punto del checklist al crear la tarea o la plantilla.
@@ -58,6 +59,17 @@ type TaskItemInput struct {
 // TaskChecklist es el checklist completo por escribir (PUT /tasks/{id}/checklist).
 type TaskChecklist struct {
 	Items []TaskItemInput `json:"items" maxItems:"300"`
+}
+
+// TaskWork es el tiempo de una persona en la tarea.
+type TaskWork struct {
+	UserID        uuid.UUID  `db:"user_id" json:"user_id" format:"uuid"`
+	Name          string     `db:"name" json:"name"`
+	Areas         []string   `db:"areas" json:"areas" doc:"Lo que tenia a cargo; vacio si trabajo en toda la tarea."`
+	Seconds       int        `db:"seconds" json:"seconds" doc:"Total de sus tramos terminados."`
+	ReworkSeconds int        `db:"rework_seconds" json:"rework_seconds" doc:"De ese total, lo que tardo corrigiendo devoluciones."`
+	StartedAt     time.Time  `db:"started_at" json:"started_at"`
+	RunningSince  *time.Time `db:"running_since" json:"running_since" nullable:"true" doc:"Esta trabajando desde esta hora (no incluido en seconds)."`
 }
 
 // TaskTimelineEvent es una linea de la historia de la tarea, ya en texto.
@@ -106,6 +118,8 @@ type TaskRead struct {
 	CompletionNotes *string                `db:"completion_notes" json:"completion_notes" nullable:"true"`
 	Consumption     []TaskConsumption      `db:"consumption" json:"consumption"`
 	Discrepancy     *string                `db:"discrepancy" json:"discrepancy" nullable:"true" doc:"Resumen de las diferencias de inventario abiertas."`
+	ReturnedAreas   []string               `db:"returned_areas" json:"returned_areas" doc:"Areas devueltas para corregir; vacio si fue toda la tarea."`
+	ReturnedTo      []uuid.UUID            `db:"returned_to" json:"returned_to" doc:"A quienes les toca corregirlas; vacio: a todo el equipo."`
 	Timeline        []TaskTimelineEvent    `db:"-" json:"timeline"`
 	CreatedAt       time.Time              `db:"created_at" json:"created_at"`
 	UpdatedAt       time.Time              `db:"updated_at" json:"updated_at"`
@@ -150,6 +164,8 @@ type TaskDetail struct {
 	Items      []TaskChecklistItem `json:"items"`
 	Evidence   []TaskPhoto         `json:"evidence" doc:"Fotos de la tarea que no son de un punto del checklist."`
 	Custody    []TaskCustodyLine   `json:"custody" doc:"La custodia de quien consulta, para la conciliacion del cierre."`
+	ViewerID   uuid.UUID           `json:"viewer_id" format:"uuid" doc:"Quien consulta, para ubicarse en el equipo."`
+	Work       []TaskWork          `json:"work" doc:"Tiempo por persona. Un subempleado solo ve el suyo."`
 	CanExecute bool                `json:"can_execute" doc:"Quien consulta puede iniciarla y trabajar en ella."`
 	CanClose   bool                `json:"can_close" doc:"Quien consulta puede cerrarla: el encargado (o quien asigna)."`
 	MyHelperID *uuid.UUID          `json:"my_helper_id" format:"uuid" nullable:"true" doc:"El user_id de quien consulta si es subempleado de esta tarea."`
@@ -210,7 +226,8 @@ type TaskReschedule struct {
 
 // TaskDecision es el cuerpo de validate, return y cancel.
 type TaskDecision struct {
-	Note *string `json:"note,omitempty" maxLength:"1000" nullable:"true"`
+	Note  *string  `json:"note,omitempty" maxLength:"1000" nullable:"true"`
+	Areas []string `json:"areas,omitempty" maxItems:"50" doc:"Solo al devolver: secciones del checklist por corregir. Vacio devuelve toda la tarea."`
 }
 
 // TaskGenerate es el cuerpo de POST /tasks/generate-from-reservations.
@@ -226,14 +243,16 @@ type TaskGenerated struct {
 
 // TaskStart es el cuerpo de POST /tasks/{id}/start (el GPS es obligatorio).
 type TaskStart struct {
-	Lat float64 `json:"lat" minimum:"-90" maximum:"90"`
-	Lng float64 `json:"lng" minimum:"-180" maximum:"180"`
+	Lat float64    `json:"lat" minimum:"-90" maximum:"90"`
+	Lng float64    `json:"lng" minimum:"-180" maximum:"180"`
+	At  *time.Time `json:"at,omitempty" nullable:"true" doc:"Hora del telefono, si se hizo sin conexion."`
 }
 
 // TaskItemUpdate es el cuerpo de PATCH /tasks/{id}/checklist/{item_id}.
 type TaskItemUpdate struct {
 	IsDone *bool                  `json:"is_done,omitempty"`
 	Notes  optional.Value[string] `json:"notes,omitzero" maxLength:"1000"`
+	At     *time.Time             `json:"at,omitempty" nullable:"true" doc:"Hora del telefono, si se hizo sin conexion."`
 }
 
 // TaskConsumptionLine es un insumo usado (de la custodia propia).
@@ -258,9 +277,10 @@ type TaskCustodyReturn struct {
 
 // TaskComplete es el cuerpo de POST /tasks/{id}/complete (prueba de salida).
 type TaskComplete struct {
-	Lat   float64 `json:"lat" minimum:"-90" maximum:"90"`
-	Lng   float64 `json:"lng" minimum:"-180" maximum:"180"`
-	Notes *string `json:"notes,omitempty" maxLength:"2000" nullable:"true"`
+	Lat   float64    `json:"lat" minimum:"-90" maximum:"90"`
+	Lng   float64    `json:"lng" minimum:"-180" maximum:"180"`
+	Notes *string    `json:"notes,omitempty" maxLength:"2000" nullable:"true"`
+	At    *time.Time `json:"at,omitempty" nullable:"true" doc:"Hora del telefono, si se hizo sin conexion."`
 	// Custody es la conciliacion: debe traer cada articulo que tiene en
 	// custodia. Vacio si no tiene nada.
 	Custody []TaskCustodyReturn `json:"custody,omitempty" maxItems:"100"`

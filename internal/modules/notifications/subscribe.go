@@ -3,6 +3,7 @@ package notifications
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -233,6 +234,19 @@ func (s *Service) onTask(ctx context.Context, q database.Querier, e events.Event
 		n.Recipients, n.Type = crew, TypeTaskReturned
 		n.Title = "Devolvieron tu tarea para corregir"
 		n.Body = where + note
+		if len(t.ReturnedAreas) > 0 {
+			// Solo un area: a quien le toca corregirla.
+			areas := strings.Join(t.ReturnedAreas, ", ")
+			n.Recipients = t.ReturnedTo
+			n.Title = "Te toca corregir: " + areas
+			// Y el encargado se entera, porque la vuelve a cerrar.
+			if t.AssigneeID != nil && !slices.Contains(t.ReturnedTo, *t.AssigneeID) {
+				lead := n
+				lead.Recipients = one(t.AssigneeID)
+				lead.Title = "Devolvieron un área de tu equipo: " + areas
+				notices = append(notices, lead)
+			}
+		}
 		n.Channels = []string{ChannelPush}
 		notices = append(notices, n)
 	case tasks.EventCancelled:
