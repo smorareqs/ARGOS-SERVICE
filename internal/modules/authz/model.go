@@ -12,13 +12,16 @@ import (
 // cada cambio de permisos y viaja en el JWT (`pv`): un token con una version
 // anterior deja de ser valido.
 type Role struct {
-	ID                 uuid.UUID `db:"id"`
-	TenantID           uuid.UUID `db:"tenant_id"`
-	Key                RoleKey   `db:"key"`
-	Name               string    `db:"name"`
-	Description        *string   `db:"description"`
-	IsSystem           bool      `db:"is_system"`
-	Scoped             bool      `db:"scoped"`
+	ID          uuid.UUID `db:"id"`
+	TenantID    uuid.UUID `db:"tenant_id"`
+	Key         RoleKey   `db:"key"`
+	Name        string    `db:"name"`
+	Description *string   `db:"description"`
+	IsSystem    bool      `db:"is_system"`
+	Scoped      bool      `db:"scoped"`
+	// BasePermissions: nil si el rol sigue la matriz de ARGOS; si la empresa lo
+	// ajusto, la matriz que habia entonces (ver mergePermissions).
+	BasePermissions    []string  `db:"base_permissions"`
 	PermissionsVersion int       `db:"permissions_version"`
 	CreatedAt          time.Time `db:"created_at"`
 	UpdatedAt          time.Time `db:"updated_at"`
@@ -58,11 +61,14 @@ type MembershipView struct {
 	// TenantBrand y TenantWordmarkKey son la marca de la empresa; nil = ARGOS.
 	TenantBrand       *branding.Palette `db:"tenant_brand"`
 	TenantWordmarkKey *string           `db:"tenant_wordmark_key"`
-	TenantSchema      string            `db:"tenant_schema"`
-	TenantActive      bool              `db:"tenant_active"`
-	TenantTimezone    string            `db:"tenant_timezone"`
-	TenantCurrency    string            `db:"tenant_currency"`
-	TenantFeatures    map[string]bool   `db:"tenant_features"`
+	// NotificationSound es el sonido de aviso que le toca a la persona
+	// (el suyo si la empresa lo permite; si no, el de la empresa).
+	NotificationSound string          `db:"notification_sound"`
+	TenantSchema      string          `db:"tenant_schema"`
+	TenantActive      bool            `db:"tenant_active"`
+	TenantTimezone    string          `db:"tenant_timezone"`
+	TenantCurrency    string          `db:"tenant_currency"`
+	TenantFeatures    map[string]bool `db:"tenant_features"`
 	// TenantBillingStatus es el estado de la suscripcion (fase 6).
 	TenantBillingStatus string    `db:"tenant_billing_status"`
 	RoleID              uuid.UUID `db:"role_id"`
