@@ -1,0 +1,39 @@
+{
+  "key": "attitude",
+  "name": "Actitud",
+  "description": "Comportamiento en el trabajo: puntualidad, comunicación, honestidad y apego a lineamientos.",
+  "definition": {
+    "instructions": "Califica del 1 al 5 lo que has observado. Anota un ejemplo cuando ayude a explicar la nota.",
+    "share_with_employee": false,
+    "asks_property": false,
+    "scale": [
+      { "points": 5, "label": "", "description": "" },
+      { "points": 4, "label": "", "description": "" },
+      { "points": 3, "label": "", "description": "" },
+      { "points": 2, "label": "", "description": "" },
+      { "points": 1, "label": "", "description": "" }
+    ],
+    "sections": [
+      {
+        "id": "actitud",
+        "title": "Criterios de actitud",
+        "items": [
+          { "id": "puntualidad", "type": "rating", "label": "Puntualidad y compromiso", "help": "Llega a tiempo y cumple con los tiempos de entrega establecidos.", "required": true, "allow_note": true },
+          { "id": "proactividad", "type": "rating", "label": "Proactividad", "help": "Repone amenidades faltantes y avisa sobre daños o artículos agotados.", "required": true, "allow_note": true },
+          { "id": "adaptabilidad", "type": "rating", "label": "Adaptabilidad", "help": "Mantiene una actitud positiva frente a cambios repentinos en la agenda.", "required": true, "allow_note": true },
+          { "id": "receptividad", "type": "rating", "label": "Receptividad", "help": "Escucha las sugerencias y aplica las mejoras solicitadas.", "required": true, "allow_note": true },
+          { "id": "comunicacion", "type": "rating", "label": "Comunicación", "help": "Informa de inmediato cualquier problema grave.", "required": true, "allow_note": true },
+          { "id": "honestidad", "type": "rating", "label": "Honestidad y confianza", "help": "Reporta de inmediato cualquier pertenencia olvidada por los huéspedes.", "required": true, "allow_note": true },
+          { "id": "descanso", "type": "rating", "label": "Respeto al descanso ajeno", "help": "Si limpia mientras hay huéspedes cerca, trabaja en silencio y respeta su espacio personal.", "required": true, "allow_note": true },
+          { "id": "presion", "type": "rating", "label": "Trabajo bajo presión", "help": "Mantiene la calidad y la buena disposición en días de alta demanda, cuando el tiempo es limitado.", "required": true, "allow_note": true },
+          { "id": "reputacion", "type": "rating", "label": "Cuidado de la reputación", "help": "Habla con respeto de la propiedad, la administración y sus compañeros; entiende que su comportamiento afecta las reseñas.", "required": true, "allow_note": true },
+          { "id": "riesgos", "type": "rating", "label": "Prevención de riesgos", "help": "Revisa que las ventanas y los chorros queden cerrados y las luces apagadas.", "required": true, "allow_note": true },
+          { "id": "criterio", "type": "rating", "label": "Uso del sentido común", "help": "Toma decisiones acertadas cuando no localiza a su supervisor.", "required": true, "allow_note": true },
+          { "id": "lineamientos", "type": "rating", "label": "Apego a lineamientos", "help": "Ejecuta las tareas como se le indicaron, con los estándares de la administración.", "required": true, "allow_note": true },
+          { "id": "cumplimiento", "type": "rating", "label": "Cumplimiento de tareas", "help": "Atiende las órdenes y prioridades que se le asignan cada día.", "required": true, "allow_note": true }
+        ]
+      }
+    ],
+    "bands": []
+  }
+}

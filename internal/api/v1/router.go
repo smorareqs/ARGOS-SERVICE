@@ -53,4 +53,5 @@ func Register(humaAPI huma.API, svc app.Services) {
 	registerChat(v1, svc.Chat, guard)
 	registerLocks(v1, svc.Locks, guard)
 	registerHRRequests(v1, svc.HRRequests, svc.Employees, guard)
+	registerEvaluations(v1, svc.Evaluations, guard)
 }

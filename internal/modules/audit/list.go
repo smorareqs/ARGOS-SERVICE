@@ -80,6 +80,9 @@ const selectRecord = `SELECT l.id, l.actor_user_id, u.full_name AS actor_name, u
          WHEN 'employee_request' THEN (SELECT ru.full_name FROM employee_requests x JOIN employees re ON re.id = x.employee_id
                                       JOIN shared.users ru ON ru.id = re.user_id WHERE x.id = l.entity_id)
          WHEN 'shift_template' THEN (SELECT x.name FROM shift_templates x WHERE x.id = l.entity_id)
+         WHEN 'evaluation_template' THEN (SELECT x.name FROM evaluation_templates x WHERE x.id = l.entity_id)
+         WHEN 'evaluation' THEN (SELECT eu.full_name FROM evaluations x JOIN employees ee ON ee.id = x.employee_id
+                                 JOIN shared.users eu ON eu.id = ee.user_id WHERE x.id = l.entity_id)
          WHEN 'disciplinary_action' THEN (SELECT du.full_name FROM disciplinary_actions x JOIN employees de ON de.id = x.employee_id
                                          JOIN shared.users du ON du.id = de.user_id WHERE x.id = l.entity_id)
        END AS entity_label,
