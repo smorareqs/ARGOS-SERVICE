@@ -15,7 +15,17 @@ import (
 type Service struct {
 	db  *database.DB
 	log *slog.Logger
+	// onChange avisa a esas personas que su sesion cambio (permisos).
+	onChange SessionNotifier
 }
+
+// SessionNotifier avisa a usuarios de una empresa, con la transaccion del
+// cambio, que vuelvan a leer su sesion (GET /auth/me).
+type SessionNotifier func(ctx context.Context, q database.Querier, tenantID uuid.UUID, users []uuid.UUID) error
+
+// OnSessionChange engancha el aviso (lo implementa realtime; authz no lo
+// importa para no crear un ciclo).
+func (s *Service) OnSessionChange(n SessionNotifier) { s.onChange = n }
 
 // NewService crea el servicio.
 func NewService(db *database.DB, log *slog.Logger) *Service {
@@ -25,7 +35,8 @@ func NewService(db *database.DB, log *slog.Logger) *Service {
 // SeedSystemRoles deja los roles de sistema del tenant con los permisos
 // de SystemRoles. Opera sobre la transaccion del llamador (el alta de tenant la
 // incluye en su transaccion atomica) y es idempotente: solo reescribe, y sube
-// la version de permisos, de los roles cuyos permisos cambiaron.
+// la version de permisos, de los roles cuyos permisos cambiaron. En los roles
+// que la empresa ajusto solo entra lo que cambio en la matriz desde entonces.
 func SeedSystemRoles(ctx context.Context, q database.Querier, tenantID uuid.UUID) (changed int, err error) {
 	repo := NewRepository(q)
 	for _, def := range SystemRoles {
@@ -37,10 +48,17 @@ func SeedSystemRoles(ctx context.Context, q database.Querier, tenantID uuid.UUID
 		if err != nil {
 			return changed, err
 		}
-		if samePermissions(current, def.Permissions) {
+		next := def.Permissions
+		if role.BasePermissions != nil {
+			next = mergePermissions(current, role.BasePermissions, def.Permissions)
+			if err := repo.SetBasePermissions(ctx, role.ID, def.Permissions); err != nil {
+				return changed, err
+			}
+		}
+		if samePermissions(current, next) {
 			continue
 		}
-		if err := repo.ReplacePermissions(ctx, role.ID, def.Permissions); err != nil {
+		if err := repo.ReplacePermissions(ctx, role.ID, next); err != nil {
 			return changed, err
 		}
 		changed++
@@ -88,6 +106,24 @@ func AddMember(ctx context.Context, q database.Querier, userID, tenantID uuid.UU
 		UserID: userID, TenantID: tenantID, RoleID: role.ID, Status: MembershipActive, JoinedAt: &now,
 	})
 	return err
+}
+
+// mergePermissions aplica a un rol ajustado por la empresa lo que ARGOS agrego
+// o quito de su matriz (de base a def), sin tocar lo que la empresa eligio.
+func mergePermissions(current []Permission, base []string, def []Permission) []Permission {
+	inBase := func(p Permission) bool { return slices.Contains(base, string(p)) }
+	out := make([]Permission, 0, len(current))
+	for _, p := range current {
+		if p.Valid() && (!inBase(p) || slices.Contains(def, p)) {
+			out = append(out, p)
+		}
+	}
+	for _, p := range def {
+		if !inBase(p) && !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func samePermissions(a, b []Permission) bool {

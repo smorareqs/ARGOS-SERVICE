@@ -25,5 +25,6 @@ var (
 	ErrInvalidAlarm     = apperr.New(apperr.KindValidation, "La alarma debe estar entre 0 y 240 minutos antes de la salida.")
 	ErrInvalidLogoFile  = apperr.New(apperr.KindValidation, "Sube el logo de nuevo: el archivo no está listo o no es un logo.")
 	ErrInvalidText      = apperr.New(apperr.KindValidation, "El texto es demasiado largo.")
+	ErrSettingDenied    = apperr.New(apperr.KindPermissionDenied, "Tu rol no puede cambiar esa parte de la configuración.")
 	ErrInvalidAdminMail = apperr.New(apperr.KindValidation, "El correo del administrador no es válido.")
 )

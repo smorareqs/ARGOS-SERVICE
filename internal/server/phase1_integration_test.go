@@ -394,7 +394,12 @@ func TestCustomRoles(t *testing.T) {
 	if len(items) != 8 {
 		t.Errorf("ocho roles de sistema (sin huesped): %d", len(items))
 	}
-	systemID := items[0].(map[string]any)["id"].(string)
+	var systemID string
+	for _, i := range items {
+		if row := i.(map[string]any); row["key"] == "supervisor" {
+			systemID = row["id"].(string)
+		}
+	}
 	expect(t, e.do(http.MethodPatch, e.tenantPath(a, "/roles/"+systemID), admin, map[string]any{"name": "Jefe"}), http.StatusUnprocessableEntity)
 	expect(t, e.do(http.MethodDelete, e.tenantPath(a, "/roles/"+systemID), admin, nil), http.StatusUnprocessableEntity)
 

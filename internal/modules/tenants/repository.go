@@ -148,6 +148,15 @@ func (r *Repository) GetForUpdate(ctx context.Context, id uuid.UUID) (*Tenant, e
 	return r.one(ctx, selectTenant+" WHERE id = $1 FOR UPDATE", id)
 }
 
+// ActiveUsers devuelve las personas activas de la empresa.
+func (r *Repository) ActiveUsers(ctx context.Context, id uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := r.q.Query(ctx, "SELECT user_id FROM shared.memberships WHERE tenant_id = $1 AND status = 'active'", id)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+}
+
 // RevokeSessions revoca todas las sesiones abiertas en el tenant.
 func (r *Repository) RevokeSessions(ctx context.Context, id uuid.UUID) error {
 	_, err := r.q.Exec(ctx, `

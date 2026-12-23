@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+
+	"github.com/smorareqs/argos-service/internal/core/sound"
 )
 
 // ErrInvalidToken indica que el token del dispositivo ya no sirve (se borra).
@@ -28,6 +30,8 @@ type PushMessage struct {
 	Body  string
 	// Data viaja a la app (app_route para abrir la pantalla).
 	Data map[string]string
+	// Sound es la clave del catalogo core/sound; vacia = el de ARGOS.
+	Sound string
 }
 
 // PushSender manda un push.
@@ -140,6 +144,35 @@ func (f *FCM) token(ctx context.Context) (string, error) {
 	return f.access, nil
 }
 
+// androidNotification elige el canal del sonido. Desde Android 8 suena lo que
+// diga el canal; `sound` es para los anteriores.
+func androidNotification(key string) map[string]string {
+	if key == "" {
+		key = sound.Default
+	}
+	out := map[string]string{"channel_id": sound.Channel(key), "color": "#003841"}
+	switch key {
+	case sound.Silent:
+	case sound.System:
+		out["sound"] = "default"
+	default:
+		out["sound"] = key
+	}
+	return out
+}
+
+func apsSound(key string) map[string]any {
+	switch key {
+	case sound.Silent:
+		return map[string]any{}
+	case sound.System:
+		return map[string]any{"sound": "default"}
+	case "":
+		key = sound.Default
+	}
+	return map[string]any{"sound": key + ".wav"}
+}
+
 // Send manda el push. Un token no registrado devuelve ErrInvalidToken.
 func (f *FCM) Send(ctx context.Context, m PushMessage) error {
 	access, err := f.token(ctx)
@@ -151,11 +184,8 @@ func (f *FCM) Send(ctx context.Context, m PushMessage) error {
 			"token":        m.Token,
 			"notification": map[string]string{"title": m.Title, "body": m.Body},
 			"data":         m.Data,
-			"android": map[string]any{
-				"priority":     "high",
-				"notification": map[string]string{"channel_id": "argos_default", "color": "#003841"},
-			},
-			"apns": map[string]any{"payload": map[string]any{"aps": map[string]any{"sound": "default"}}},
+			"android":      map[string]any{"priority": "high", "notification": androidNotification(m.Sound)},
+			"apns":         map[string]any{"payload": map[string]any{"aps": apsSound(m.Sound)}},
 		},
 	})
 	if err != nil {

@@ -48,9 +48,9 @@ var imageTypes = []string{"image/png", "image/jpeg", "image/webp"}
 // Rules por "module/kind".
 var Rules = map[string]Rule{
 	// Logo de la empresa (W-O1): lo ve cualquier miembro.
-	"tenant/logo": {Upload: authz.TenantSettings, Types: imageTypes, MaxBytes: 2 << 20},
+	"tenant/logo": {Upload: authz.SettingsAppearance, Types: imageTypes, MaxBytes: 2 << 20},
 	// Logo horizontal para la barra superior.
-	"tenant/wordmark": {Upload: authz.TenantSettings, Types: imageTypes, MaxBytes: 2 << 20},
+	"tenant/wordmark": {Upload: authz.SettingsAppearance, Types: imageTypes, MaxBytes: 2 << 20},
 	// Foto de portada de una propiedad (W-C2, app B1).
 	"properties/cover": {
 		Upload: authz.PropertiesManage, Read: []authz.Permission{authz.PropertiesRead}, Types: imageTypes, MaxBytes: 5 << 20,

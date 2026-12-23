@@ -105,6 +105,8 @@ type SettingsRead struct {
 	LogoURL              *string           `json:"logo_url" nullable:"true"`
 	WordmarkURL          *string           `json:"wordmark_url" nullable:"true" doc:"Logo horizontal para la barra superior."`
 	Brand                *branding.Palette `json:"brand" doc:"Colores de la empresa; null = los de ARGOS."`
+	NotificationSound    string            `json:"notification_sound" doc:"Sonido de los avisos en la app: argos, brisa, campana, gota, system o silent."`
+	PersonalSound        bool              `json:"notification_sound_personal" doc:"true: cada persona puede elegir otro sonido."`
 	Timezone             string            `json:"timezone"`
 	Currency             string            `json:"currency"`
 	CheckinTime          string            `json:"checkin_time" doc:"HH:MM"`
@@ -133,4 +135,23 @@ type SettingsUpdate struct {
 	RemoveWordmark       bool              `json:"remove_wordmark,omitempty"`
 	Brand                *branding.Palette `json:"brand,omitempty" doc:"Los cuatro colores juntos."`
 	RemoveBrand          bool              `json:"remove_brand,omitempty" doc:"true: vuelve a los colores de ARGOS."`
+	NotificationSound    *string           `json:"notification_sound,omitempty" maxLength:"32"`
+	PersonalSound        *bool             `json:"notification_sound_personal,omitempty"`
+}
+
+// requires son los permisos que pide el cambio: cada parte de la configuracion
+// tiene el suyo, asi el administrador puede dar solo una (fase08.md §2).
+func (in SettingsUpdate) requires() []authz.Permission {
+	var out []authz.Permission
+	if in.Name != nil || in.LegalName != nil || in.NIT != nil || in.Timezone != nil || in.Currency != nil ||
+		in.CheckinTime != nil || in.CheckoutTime != nil || in.CheckoutAlarmMinutes != nil || in.GuestInstructions != nil {
+		out = append(out, authz.TenantSettings)
+	}
+	if in.LogoFileID != nil || in.RemoveLogo || in.WordmarkFileID != nil || in.RemoveWordmark || in.Brand != nil || in.RemoveBrand {
+		out = append(out, authz.SettingsAppearance)
+	}
+	if in.NotificationSound != nil || in.PersonalSound != nil {
+		out = append(out, authz.SettingsNotifications)
+	}
+	return out
 }

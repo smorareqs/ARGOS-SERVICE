@@ -45,6 +45,10 @@ type envelope struct {
 	Data   json.RawMessage `json:"d,omitempty"`
 }
 
+// EventSessionChanged pide a la app volver a leer GET /auth/me: cambiaron los
+// permisos del rol, los colores de la empresa o el sonido.
+const EventSessionChanged = "session.changed"
+
 // Publish manda type/data a los usuarios de la empresa con la transaccion q.
 // Si data no cabe en un NOTIFY se manda solo el tipo (el cliente recarga).
 func Publish(ctx context.Context, q database.Querier, tenantID uuid.UUID, users []uuid.UUID, typ string, data any) error {

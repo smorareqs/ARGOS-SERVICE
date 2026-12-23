@@ -38,6 +38,9 @@ type Tenant struct {
 const (
 	settingBrand    = "brand"
 	settingWordmark = "wordmark_key"
+	// Sonido de los avisos: tambien lo lee notifications al mandar el push.
+	settingSound         = "notification_sound"
+	settingPersonalSound = "notification_sound_personal"
 )
 
 // wordmarkKey es la clave S3 del logo horizontal, o nil.

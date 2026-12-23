@@ -413,8 +413,13 @@ func EnqueueUserPush(ctx context.Context, q database.Querier, tenantID uuid.UUID
 	return jobs.Enqueue(ctx, q, jobs.Job{Type: JobSendUserPush, TenantID: &tenantID, Payload: m, MaxAttempts: 3})
 }
 
-func (s *Service) sendUserPush(ctx context.Context, m UserPush) error {
+func (s *Service) sendUserPush(ctx context.Context, tenantID *uuid.UUID, m UserPush) error {
+	var tone string
 	tokens, err := database.InTxValue(ctx, s.db, func(q database.Querier) ([]string, error) {
+		var err error
+		if tone, err = soundFor(ctx, q, tenantID, m.UserID); err != nil {
+			return nil, err
+		}
 		rows, err := q.Query(ctx, `SELECT fcm_token FROM shared.device_tokens WHERE user_id = $1 ORDER BY last_seen_at DESC LIMIT 10`, m.UserID)
 		if err != nil {
 			return nil, err
@@ -431,7 +436,7 @@ func (s *Service) sendUserPush(ctx context.Context, m UserPush) error {
 	var dead []string
 	var lastErr error
 	for _, t := range tokens {
-		err := s.push.Send(ctx, PushMessage{Token: t, Title: m.Title, Body: m.Body, Data: data})
+		err := s.push.Send(ctx, PushMessage{Token: t, Title: m.Title, Body: m.Body, Data: data, Sound: tone})
 		switch {
 		case errors.Is(err, ErrInvalidToken):
 			dead = append(dead, t)
@@ -460,13 +465,19 @@ func (s *Service) HandleJob(ctx context.Context, job jobs.Running) error {
 		if err := json.Unmarshal(job.Payload, &p); err != nil {
 			return fmt.Errorf("payload de push invalido: %w", err)
 		}
-		return s.sendPush(ctx, p.NotificationID)
+		return s.sendPush(ctx, job.TenantID, p.NotificationID)
 	case JobSendGuestPush:
 		var m GuestPush
 		if err := json.Unmarshal(job.Payload, &m); err != nil {
 			return fmt.Errorf("payload de push invalido: %w", err)
 		}
-		err := s.push.Send(ctx, PushMessage{Token: m.Token, Title: m.Title, Body: m.Body, Data: m.Data})
+		tone, err := database.InTxValue(ctx, s.db, func(q database.Querier) (string, error) {
+			return soundFor(ctx, q, job.TenantID, uuid.Nil)
+		})
+		if err != nil {
+			return err
+		}
+		err = s.push.Send(ctx, PushMessage{Token: m.Token, Title: m.Title, Body: m.Body, Data: m.Data, Sound: tone})
 		if errors.Is(err, ErrInvalidToken) {
 			return nil // el huesped desinstalo la app: no se reintenta
 		}
@@ -476,7 +487,7 @@ func (s *Service) HandleJob(ctx context.Context, job jobs.Running) error {
 		if err := json.Unmarshal(job.Payload, &m); err != nil {
 			return fmt.Errorf("payload de push invalido: %w", err)
 		}
-		return s.sendUserPush(ctx, m)
+		return s.sendUserPush(ctx, job.TenantID, m)
 	case JobTaskReminders:
 		if job.TenantID == nil {
 			return s.fanOut(ctx, job.Type)
@@ -510,7 +521,7 @@ func (s *Service) fanOut(ctx context.Context, jobType string) error {
 	})
 }
 
-func (s *Service) sendPush(ctx context.Context, id uuid.UUID) error {
+func (s *Service) sendPush(ctx context.Context, tenantID *uuid.UUID, id uuid.UUID) error {
 	type row struct {
 		User  uuid.UUID
 		Type  string
@@ -520,10 +531,14 @@ func (s *Service) sendPush(ctx context.Context, id uuid.UUID) error {
 	}
 	var n row
 	var tokens []string
+	var tone string
 	err := s.db.InTx(ctx, func(q database.Querier) error {
 		err := q.QueryRow(ctx, `SELECT recipient_user_id, type, title, body, data FROM notifications WHERE id = $1 AND sent_push_at IS NULL`, id).
 			Scan(&n.User, &n.Type, &n.Title, &n.Body, &n.Data)
 		if err != nil {
+			return err
+		}
+		if tone, err = soundFor(ctx, q, tenantID, n.User); err != nil {
 			return err
 		}
 		rows, err := q.Query(ctx, `SELECT fcm_token FROM shared.device_tokens WHERE user_id = $1 ORDER BY last_seen_at DESC LIMIT 10`, n.User)
@@ -548,7 +563,7 @@ func (s *Service) sendPush(ctx context.Context, id uuid.UUID) error {
 	var dead []string
 	var lastErr error
 	for _, t := range tokens {
-		err := s.push.Send(ctx, PushMessage{Token: t, Title: n.Title, Body: n.Body, Data: data})
+		err := s.push.Send(ctx, PushMessage{Token: t, Title: n.Title, Body: n.Body, Data: data, Sound: tone})
 		switch {
 		case errors.Is(err, ErrInvalidToken):
 			dead = append(dead, t)
