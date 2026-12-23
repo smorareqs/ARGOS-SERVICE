@@ -192,6 +192,9 @@ func (s *Service) SetHelpers(ctx context.Context, actor authz.Actor, id uuid.UUI
 		if err := saveHelpers(ctx, q, id, &actor.UserID, team); err != nil {
 			return TaskDetail{}, err
 		}
+		if err := s.teamChanged(ctx, q, cur); err != nil {
+			return TaskDetail{}, err
+		}
 		if _, err := q.Exec(ctx, `UPDATE tasks SET updated_at = now() WHERE id = $1`, id); err != nil {
 			return TaskDetail{}, err
 		}
@@ -221,8 +224,9 @@ func (s *Service) fresh(ctx context.Context, q database.Querier, actor authz.Act
 	return s.detail(ctx, q, actor, t)
 }
 
-// MyPart marca (o desmarca) como terminada la parte del subempleado que
-// consulta. Terminarla exige sus puntos y sus fotos.
+// MyPart empieza o termina la parte de quien consulta y con eso mide su
+// tiempo. Terminarla exige sus puntos y sus fotos. El encargado de un equipo
+// tambien la usa, para que no se le cuente la espera por los demas.
 func (s *Service) MyPart(ctx context.Context, actor authz.Actor, id uuid.UUID, in TaskPart) (TaskDetail, error) {
 	return database.InTxValue(ctx, s.db, func(q database.Querier) (TaskDetail, error) {
 		cur, err := s.lockTask(ctx, q, actor, id)
@@ -230,11 +234,29 @@ func (s *Service) MyPart(ctx context.Context, actor authz.Actor, id uuid.UUID, i
 			return TaskDetail{}, err
 		}
 		h, ok := cur.helper(actor.UserID)
-		if !ok {
+		if !ok && (len(cur.Helpers) == 0 || !sameID(cur.AssigneeID, &actor.UserID)) {
 			return TaskDetail{}, ErrNotHelper
 		}
 		if cur.Status != "in_progress" {
 			return TaskDetail{}, ErrTransition
+		}
+		at := s.moment(in.At)
+		if !ok {
+			// El encargado: solo su tiempo; la tarea la termina al cerrarla.
+			if in.Done {
+				err = stopWork(ctx, q, id, actor.UserID, at)
+			} else {
+				err = startWork(ctx, q, cur, actor.UserID, at)
+			}
+			if err != nil {
+				return TaskDetail{}, err
+			}
+			return s.fresh(ctx, q, actor, id)
+		}
+		if !in.Done {
+			if err := startWork(ctx, q, cur, actor.UserID, at); err != nil {
+				return TaskDetail{}, err
+			}
 		}
 		if (h.DoneAt != nil) == in.Done {
 			return s.detail(ctx, q, actor, cur)
@@ -256,6 +278,9 @@ func (s *Service) MyPart(ctx context.Context, actor authz.Actor, id uuid.UUID, i
 		}
 		if !in.Done {
 			return s.fresh(ctx, q, actor, id)
+		}
+		if err := stopWork(ctx, q, id, actor.UserID, at); err != nil {
+			return TaskDetail{}, err
 		}
 		if err := addEvent(ctx, q, id, "part_done", &actor.UserID, map[string]any{"areas": summary(h.Areas)}); err != nil {
 			return TaskDetail{}, err
