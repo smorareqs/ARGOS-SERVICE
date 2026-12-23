@@ -54,6 +54,7 @@ internal/
 │   ├── reservations/ # canales, iCal, reservas, huéspedes, depósitos, inspecciones (fase 4)
 │   ├── payroll/    # períodos, cálculo, Bono 14, aguinaldo, IGSS, cierre, Excel y boletas (fase 5)
 │   ├── disciplinary/ # acciones disciplinarias con adjuntos y acuse (fase 5)
+│   ├── evaluations/ # formatos y evaluaciones del personal; plantillas de ARGOS en catalog/ (fase 7)
 │   ├── billing/    # planes, suscripciones, facturas, pasarela, billing_cycle, solo lectura (fase 6)
 │   ├── apikeys/    # claves API de cada empresa (fase 6)
 │   └── health/     # health check
@@ -236,6 +237,7 @@ huéspedes, depósitos e inspecciones). Resumen:
 | Depósito e inspecciones | `GET /reservations/{id}/deposit`, `POST …/deposit/transactions`, `POST /reservations/{id}/inspections`, `POST /inspections/{id}/findings`, `DELETE …/findings/{finding_id}` |
 | Nómina (fase 5, bandera `payroll`) | `GET/PUT /payroll/settings`, `GET/POST /payroll/periods`, `GET/DELETE /payroll/periods/{id}`, `POST /payroll/periods/{id}/{compute,review,reopen,close}`, `PATCH …/entries/{entry_id}`, `GET …/export.xlsx`, `GET …/payslips.pdf`, `GET /payroll/entries?employee_id=`, `GET /payroll/entries/{id}/payslip.pdf`, `GET /payroll/me` |
 | Disciplina | `GET/POST /disciplinary`, `GET /disciplinary/me`, `GET /disciplinary/{id}`, `POST /disciplinary/{id}/acknowledge` |
+| Evaluaciones | `GET/POST /evaluations`, `GET/PUT/DELETE /evaluations/{id}`, `POST /evaluations/{id}/acknowledge`, `GET /evaluations/people`, `/evaluation-templates`, `GET /evaluation-catalog`, `POST /evaluation-catalog/{key}/adopt` |
 | Facturación (fase 6) | `GET /billing/subscription`, `GET /billing/invoices`, `GET /billing/invoices/{id}/pdf`, `POST /billing/{checkout,cancel,resume}` |
 | Planes y suscripciones (plataforma) | `GET/POST /platform/plans`, `PATCH /platform/plans/{id}`, `GET /platform/subscriptions`, `POST /platform/subscriptions/{id}/reactivate`, `POST /platform/tenants/{id}/trial`, `GET /platform/tenants/{id}/invoices`, `GET /platform/invoices/{id}/pdf` |
 | Integraciones | `GET/POST /api-keys`, `POST /api-keys/{id}/revoke`; públicas: `POST /public/reservations` (`X-Api-Key`), `POST /public/billing/webhook/{provider}` |

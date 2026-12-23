@@ -172,15 +172,6 @@ type scope struct {
 	today     string
 }
 
-// teamAreas son las areas que aprueba quien tiene hr.requests.team: la suya;
-// administracion (supervisores) ve todas.
-func teamAreas(area string) []string {
-	if area == "admin" {
-		return employees.Areas
-	}
-	return []string{area}
-}
-
 func (s *Service) scopeOf(ctx context.Context, q database.Querier, actor authz.Actor) (scope, error) {
 	sc := scope{actor: actor, all: actor.Permissions[authz.HRRequestsManage], areas: []string{}, planAreas: []string{}}
 	if actor.Permissions[authz.HRSchedulesManage] {
@@ -201,10 +192,10 @@ func (s *Service) scopeOf(ctx context.Context, q database.Querier, actor authz.A
 	}
 	sc.employee = &id
 	if actor.Permissions[authz.HRRequestsTeam] {
-		sc.areas = teamAreas(sc.area)
+		sc.areas = employees.TeamAreas(sc.area)
 	}
 	if actor.Permissions[authz.HRSchedulesTeam] && !actor.Permissions[authz.HRSchedulesManage] {
-		sc.planAreas = teamAreas(sc.area)
+		sc.planAreas = employees.TeamAreas(sc.area)
 	}
 	return sc, nil
 }

@@ -1,0 +1,43 @@
+{
+  "key": "laundry_quality",
+  "name": "Calidad de lavandería",
+  "description": "Control de calidad y orden: clasificación, tiempos, acabado de blancos, insumos y equipos.",
+  "definition": {
+    "instructions": "Marca el desempeño que observaste en cada punto. Usa la nota para el plan de acción.",
+    "share_with_employee": false,
+    "asks_property": false,
+    "scale": [
+      { "points": 3, "label": "Excelente", "description": "" },
+      { "points": 2, "label": "Bueno", "description": "" },
+      { "points": 1, "label": "Debe mejorar", "description": "" }
+    ],
+    "sections": [
+      {
+        "id": "calidad",
+        "title": "Calidad y orden",
+        "items": [
+          { "id": "clasificacion", "type": "rating", "label": "Clasificación y manchas", "help": "Separó la ropa por tipo y aplicó quitamanchas antes del lavado.", "required": true, "allow_note": true },
+          { "id": "tiempos", "type": "rating", "label": "Tiempos y cuidado", "help": "Sacó la ropa de la secadora apenas terminó el ciclo, sin dejarla enfriar.", "required": true, "allow_note": true },
+          { "id": "arrugas", "type": "rating", "label": "Control de arrugas", "help": "Sacudió y dobló las sábanas de inmediato con el método de estirado.", "required": true, "allow_note": true },
+          { "id": "blancos", "type": "rating", "label": "Acabado de blancos", "help": "Sábanas y toallas huelen a limpio, están lisas y sin manchas.", "required": true, "allow_note": true },
+          { "id": "instrucciones", "type": "rating", "label": "Disciplina e instrucciones", "help": "Siguió al pie de la letra los pasos del manual visual del área.", "required": true, "allow_note": true },
+          { "id": "insumos", "type": "rating", "label": "Uso de insumos", "help": "Midió correctamente el detergente y el suavizante, sin desperdiciar.", "required": true, "allow_note": true },
+          { "id": "equipos", "type": "rating", "label": "Limpieza de equipos", "help": "Limpió el filtro de pelusas de la secadora y dejó las máquinas impecables.", "required": true, "allow_note": true },
+          { "id": "zonas", "type": "rating", "label": "Orden de las zonas", "help": "El piso está despejado, la mesa de doblado vacía y las zonas separadas.", "required": true, "allow_note": true }
+        ]
+      },
+      {
+        "id": "autonomia",
+        "title": "Autonomía",
+        "items": [
+          { "id": "autonomia", "type": "number", "label": "¿Qué nota le darías a la persona evaluada?", "help": "10: controla el área de lavandería. 1: necesita ayuda constante.", "required": true, "min": 1, "max": 10 }
+        ]
+      }
+    ],
+    "bands": [
+      { "min_percent": 85, "label": "Excelente", "detail": "Mantiene el estándar.", "tone": "success" },
+      { "min_percent": 65, "label": "Bueno", "detail": "Pequeños descuidos que corregir.", "tone": "warning" },
+      { "min_percent": 0, "label": "Crítico", "detail": "Requiere reentrenamiento inmediato sobre el orden y el planchado.", "tone": "danger" }
+    ]
+  }
+}

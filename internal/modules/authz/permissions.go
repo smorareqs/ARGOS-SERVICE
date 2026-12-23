@@ -79,15 +79,21 @@ const (
 	HRRequestsOwn    Permission = "hr.requests.own"
 	HRRequestsTeam   Permission = "hr.requests.team"
 	HRRequestsManage Permission = "hr.requests.manage"
-	MetricsOwn       Permission = "metrics.own"
-	MetricsTeam      Permission = "metrics.team"
-	MetricsAll       Permission = "metrics.all"
-	AlertsRead       Permission = "alerts.read"
-	AlertsManage     Permission = "alerts.manage"
-	ChatInternal     Permission = "chat.internal"
-	ChatGuest        Permission = "chat.guest"
-	AuditRead        Permission = "audit.read"
-	ReportsExport    Permission = "reports.export"
+	// Evaluaciones del personal (fase07.md §4.8): ver y dar acuse de las
+	// propias, evaluar a su area, o a todos y editar los formatos.
+	HREvaluationsOwn    Permission = "hr.evaluations.own"
+	HREvaluationsTeam   Permission = "hr.evaluations.team"
+	HREvaluationsManage Permission = "hr.evaluations.manage"
+
+	MetricsOwn    Permission = "metrics.own"
+	MetricsTeam   Permission = "metrics.team"
+	MetricsAll    Permission = "metrics.all"
+	AlertsRead    Permission = "alerts.read"
+	AlertsManage  Permission = "alerts.manage"
+	ChatInternal  Permission = "chat.internal"
+	ChatGuest     Permission = "chat.guest"
+	AuditRead     Permission = "audit.read"
+	ReportsExport Permission = "reports.export"
 )
 
 // All es el catalogo completo, en el orden del PRD.
@@ -108,6 +114,7 @@ var All = []Permission{
 	HRAttendanceOwn, HRAttendanceManage, HRPayrollManage, HRPayrollExport,
 	HRDisciplinaryManage, HRDisciplinaryOwn,
 	HRSchedulesManage, HRSchedulesTeam, HRRequestsOwn, HRRequestsTeam, HRRequestsManage,
+	HREvaluationsOwn, HREvaluationsTeam, HREvaluationsManage,
 	MetricsOwn, MetricsTeam, MetricsAll,
 	AlertsRead, AlertsManage,
 	ChatInternal, ChatGuest,

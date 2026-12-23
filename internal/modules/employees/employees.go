@@ -51,6 +51,15 @@ var (
 // Areas del colaborador (fase07.md §2).
 var Areas = []string{"housekeeping", "maintenance", "front_desk", "security", "admin", "other"}
 
+// TeamAreas son las areas a cargo de quien dirige a su equipo (permisos
+// hr.*.team): la suya; administracion (supervisores), todas.
+func TeamAreas(area string) []string {
+	if area == "admin" {
+		return Areas
+	}
+	return []string{area}
+}
+
 // AreaForRole es el area por defecto segun el rol de sistema de la persona.
 func AreaForRole(role string) string {
 	switch role {

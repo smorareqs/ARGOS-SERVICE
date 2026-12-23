@@ -32,6 +32,7 @@ import (
 	"github.com/smorareqs/argos-service/internal/modules/dashboard"
 	"github.com/smorareqs/argos-service/internal/modules/disciplinary"
 	"github.com/smorareqs/argos-service/internal/modules/employees"
+	"github.com/smorareqs/argos-service/internal/modules/evaluations"
 	"github.com/smorareqs/argos-service/internal/modules/files"
 	"github.com/smorareqs/argos-service/internal/modules/guestaccess"
 	"github.com/smorareqs/argos-service/internal/modules/health"
@@ -107,6 +108,8 @@ type Services struct {
 	// Fase 7 (Persona A): solicitudes del colaborador y cuadro de turnos.
 	// Publica hr_request.* (B: push).
 	HRRequests *hrrequests.Service
+	// Evaluaciones del personal. Publica evaluation.* (B: push).
+	Evaluations *evaluations.Service
 }
 
 // ClientConfig es lo que la web pide al iniciar sesion (GET /client-config).
@@ -251,7 +254,8 @@ func NewServices(cfg config.Config, db *database.DB, log *slog.Logger) (Services
 		Locks:     lockSvc,
 		Retention: retention.NewService(db, log.With("module", "retention")),
 
-		HRRequests: hrrequests.NewService(db, store, bus, log.With("module", "hrrequests")),
+		HRRequests:  hrrequests.NewService(db, store, bus, log.With("module", "hrrequests")),
+		Evaluations: evaluations.NewService(db, bus, log.With("module", "evaluations")),
 	}, nil
 }
 
