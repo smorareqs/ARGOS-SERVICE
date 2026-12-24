@@ -56,7 +56,8 @@ func TestLanguage(t *testing.T) {
 	wrong := map[string]any{"email": "ana@garrent.gt", "password": "otra", "device": device}
 	for lang, want := range map[string]string{
 		"": "Correo o contraseña incorrectos.", "es-GT,es;q=0.9,en;q=0.5": "Correo o contraseña incorrectos.",
-		"en-US,en;q=0.9,es;q=0.8": "Wrong email or password.", "fr": "Correo o contraseña incorrectos.",
+		"en-US,en;q=0.9,es;q=0.8": "Wrong email or password.", "fr-FR,fr;q=0.9": "E-mail ou mot de passe incorrect.",
+		"pt": "Correo o contraseña incorrectos.",
 	} {
 		e.lang = lang
 		res := e.do(http.MethodPost, "/api/v1/auth/login", "", wrong)
@@ -83,7 +84,7 @@ func TestLanguage(t *testing.T) {
 	if role := me.body["role"].(map[string]any)["name"]; role != "Administrator" {
 		t.Errorf("rol del sistema: %v", role)
 	}
-	expect(t, e.do(http.MethodPatch, "/api/v1/auth/me", o.admin, map[string]any{"language": "fr"}), http.StatusUnprocessableEntity)
+	expect(t, e.do(http.MethodPatch, "/api/v1/auth/me", o.admin, map[string]any{"language": "pt"}), http.StatusUnprocessableEntity)
 	for _, token := range []string{o.admin, o.cleaner} {
 		res = e.do(http.MethodPatch, "/api/v1/auth/me", token, map[string]any{"language": "en"})
 		expect(t, res, http.StatusOK)
@@ -128,6 +129,7 @@ func TestLanguage(t *testing.T) {
 	// La bandeja y la historia de la tarea se leen en el idioma de la peticion.
 	for lang, want := range map[string][2]string{
 		"en": {"New task: check-out cleaning", "Assigned to "}, "es": {"Nueva tarea: limpieza de salida", "Asignada a "},
+		"fr": {"Nouvelle tâche : ménage de départ", "Attribuée à "},
 	} {
 		e.lang = lang
 		inbox := e.do(http.MethodGet, "/api/v1/notifications", o.cleaner, nil)
@@ -159,7 +161,7 @@ func TestLanguage(t *testing.T) {
 	}
 	expect(t, e.do(http.MethodPatch, "/api/v1/channels/"+direct["id"].(string), o.admin,
 		map[string]any{"name": "Direct", "default_deposit_amount": 900}), http.StatusOK)
-	for lang, want := range map[string]string{"en": "Direct", "es": "Directo"} {
+	for lang, want := range map[string]string{"en": "Direct", "es": "Directo", "fr": "Direct"} {
 		e.lang = lang
 		log := e.do(http.MethodGet, "/api/v1/audit?entity=booking_channel", o.admin, nil)
 		expect(t, log, http.StatusOK)
@@ -174,8 +176,12 @@ func TestLanguage(t *testing.T) {
 	e.lang = ""
 	expect(t, e.do(http.MethodPost, "/api/v1/auth/password/forgot", "", map[string]any{"email": "maria@garrent.gt"}), http.StatusAccepted)
 	expect(t, e.do(http.MethodPost, "/api/v1/auth/password/forgot", "", map[string]any{"email": "sofia@garrent.gt"}), http.StatusAccepted)
+	res = e.do(http.MethodPatch, "/api/v1/auth/me", o.admin, map[string]any{"language": "fr"})
+	expect(t, res, http.StatusOK)
+	expect(t, e.do(http.MethodPost, "/api/v1/auth/password/forgot", "", map[string]any{"email": "ana@garrent.gt"}), http.StatusAccepted)
 	mails = e.runJobs()
 	for email, want := range map[string]string{
+		"ana@garrent.gt":   "Réinitialisez votre mot de passe ARGOS",
 		"jorge@garrent.gt": "Reset your ARGOS password", "maria@garrent.gt": "Reset your ARGOS password", "sofia@garrent.gt": "Restablece tu contraseña de ARGOS",
 	} {
 		if got := mails[email].Subject; got != want {

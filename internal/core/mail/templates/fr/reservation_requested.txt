@@ -1,0 +1,8 @@
+{{define "subject"}}Réservation à confirmer : {{.Property}}, {{.Range}}{{end}}
+{{define "text"}}Bonjour {{.Name}}, {{.Guest}} demande {{.Property}}, {{.Range}} ({{.Nights}}).
+
+Elle est à confirmer, avec le code {{.Code}}. Vérifiez-la et confirmez-la pour que le voyageur reçoive son e-mail.
+
+Ouvrir dans ARGOS : {{.Link}}
+
+Elle est arrivée avec la clé API « {{.KeyName}} ».{{end}}
