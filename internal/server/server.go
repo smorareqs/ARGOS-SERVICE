@@ -57,7 +57,7 @@ func humaConfig() huma.Config {
 	cfg := huma.DefaultConfig(title, version)
 	cfg.Info.Description = "API de ARGOS.\n\n**Idioma.** Los textos que escribe el servidor (el `detail` de los errores, los avisos, " +
 		"las alertas, los estados y los nombres de los roles del sistema) salen en el idioma de la cabecera `Accept-Language`: " +
-		"`es` (por defecto) o `en`. Los push, los correos y los avisos por WebSocket usan el idioma de la cuenta " +
+		"`es` (por defecto), `en` o `fr`. Los push, los correos y los avisos por WebSocket usan el idioma de la cuenta " +
 		"(`language` en `GET` y `PATCH /auth/me`). Lo que escriben las personas no se traduce."
 	// Sin el transformador por defecto que agrega `$schema` a cada respuesta:
 	// los cuerpos quedan exactamente como el contrato publicado.

@@ -88,7 +88,7 @@ var serverText = map[string]bool{
 // NewService carga las plantillas embebidas.
 func NewService(sender Sender, from string) (*Service, error) {
 	s := &Service{sender: sender, from: from, templates: map[i18n.Lang]map[string]templatePair{}}
-	for lang, dir := range map[i18n.Lang]string{i18n.Spanish: "templates", i18n.English: "templates/en"} {
+	for lang, dir := range map[i18n.Lang]string{i18n.Spanish: "templates", i18n.English: "templates/en", i18n.French: "templates/fr"} {
 		set, err := loadTemplates(dir)
 		if err != nil {
 			return nil, err

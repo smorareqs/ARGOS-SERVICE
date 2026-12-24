@@ -147,9 +147,9 @@ go run ./cmd/argos serve
 
 ### Idiomas
 
-La API responde en español o en inglés según `Accept-Language`; los push y los correos usan el idioma
-de la cuenta. Cada mensaje nuevo necesita su traducción en `internal/core/i18n/en.go`, y una prueba lo
-exige. Las reglas están en [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+La API responde en español, inglés o francés según `Accept-Language`; los push y los correos usan el
+idioma de la cuenta. Cada mensaje nuevo necesita su traducción en `en.go` y `fr.go`
+(`internal/core/i18n`), y una prueba lo exige. Las reglas están en [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ### Migraciones
 

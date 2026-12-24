@@ -1,0 +1,7 @@
+{{define "preheader"}}{{.Body}}{{end}}
+{{define "content"}}
+<h1 style="margin:0 0 12px;font-size:22px;line-height:30px;color:#003841;">{{.Title}}</h1>
+<p style="margin:0 0 12px;font-size:15px;line-height:24px;">Bonjour {{.Name}}, {{.Body}}</p>
+{{template "button" (dict "Link" .Link "Label" "Ouvrir dans ARGOS")}}
+<p style="margin:16px 0 0;font-size:13px;line-height:20px;color:#7d7d72;">Choisissez les avis de {{.TenantName}} que vous recevez par e-mail dans l'appli, dans Profil › Notifications.</p>
+{{end}}

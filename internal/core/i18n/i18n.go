@@ -21,12 +21,16 @@ type Lang string
 const (
 	Spanish Lang = "es"
 	English Lang = "en"
+	French  Lang = "fr"
 )
 
 // Default es el idioma de quien no ha elegido uno.
 const Default = Spanish
 
-var dicts = map[Lang]*dictionary{English: newDictionary(en, enAuto, englishDates)}
+var dicts = map[Lang]*dictionary{
+	English: newDictionary(en, enAuto, englishDates, nil),
+	French:  newDictionary(fr, frAuto, frenchDates, frenchJoin),
+}
 
 // Valid dice si s es un idioma disponible.
 func Valid(s string) bool {

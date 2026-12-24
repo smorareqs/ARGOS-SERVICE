@@ -16,7 +16,7 @@ import (
 func TestFromHeader(t *testing.T) {
 	for header, want := range map[string]Lang{
 		"": Spanish, "en": English, "en-US,en;q=0.9,es;q=0.8": English, "es-GT,es;q=0.9,en;q=0.8": Spanish,
-		"fr-FR, en;q=0.5": English, "fr": Spanish, "es;q=0.2,EN;q=0.7": English, "en;q=x": Spanish, "*": Spanish,
+		"fr-FR, en;q=0.5": French, "fr": French, "pt-BR, en;q=0.5": English, "pt": Spanish, "es;q=0.2,EN;q=0.7": English, "en;q=x": Spanish, "*": Spanish,
 	} {
 		if got := FromHeader(header); got != want {
 			t.Errorf("%q: %s, se esperaba %s", header, got, want)
@@ -60,6 +60,34 @@ func TestText(t *testing.T) {
 		}
 		if got := Text(Spanish, es); got != es {
 			t.Errorf("en español no debe cambiar: %q", got)
+		}
+	}
+}
+
+// En frances: huecos con "de" ante vocal, meses con punto y el espacio que no se
+// corta antes de los signos dobles.
+func TestFrench(t *testing.T) {
+	for es, want := range map[string]string{
+		"La tarea no existe.":             "La tâche n'existe pas.",
+		"Nueva tarea: limpieza de salida": "Nouvelle tâche : ménage de départ",
+		"Limpieza profunda en A-1 · Casa ahora es el 26 dic 11:00–15:00": "Grand ménage (A-1 · Casa) passe au 26 déc. 11:00–15:00",
+		"Limpieza de salida en A-1 · Casa del 3 ene: sin luz":            "Ménage de départ (A-1 · Casa) du 3 janv. : sin luz",
+		"Ana López (5 dic al 8 dic)":                                     "Ana López (5 déc. au 8 déc.)",
+		"ARG-7K3P9Q de Ana López (5 dic al 8 dic)":                       "ARG-7K3P9Q d'Ana López (5 déc. au 8 déc.)",
+		"ARG-7K3P9Q de Marta Ruiz (5 dic al 8 dic)":                      "ARG-7K3P9Q de Marta Ruiz (5 déc. au 8 déc.)",
+		"Vence el 5 dic.": "Échéance le 5 déc.",
+		"Vence el 5 dic. Revisa el método de pago para evitar la suspensión.": "Échéance le 5 déc. Vérifiez le moyen de paiement pour éviter la suspension.",
+		"Jabón: 0 de 10 unidades en Bodega central y 2 bodegas más":           "Jabón : 0 unidades sur 10 dans Bodega central et 2 entrepôts de plus",
+		"Quincena 16–31 dic 2026":                                             "Quinzaine 16–31 déc. 2026",
+		"Diciembre 2026":                                                      "Décembre 2026",
+		"Agosto 2026":                                                         "Août 2026",
+		"Nota del 5 dic.":                                                     "Nota del 5 déc.",
+		"1 de noviembre de 2026 a las 14:05":                                  "1er novembre 2026 à 14:05",
+		"del 16 de mayo de 2026 al 30 mayo":                                   "del 16 mai 2026 al 30 mayo",
+		"Plan Inicio · mensual · 1 dic al 31 dic":                             "Forfait Inicio · mensuel · 1 déc. au 31 déc.",
+	} {
+		if got := Text(French, es); got != want {
+			t.Errorf("%q\n  dio %q\n  se esperaba %q", es, got, want)
 		}
 	}
 }
@@ -140,12 +168,20 @@ func TestValue(t *testing.T) {
 	}
 }
 
-// Los huecos de la traduccion son los mismos que los de la frase.
+// Los huecos de la traduccion son los mismos que los de la frase, y todos los
+// idiomas traducen las mismas.
 func TestHoles(t *testing.T) {
-	for _, m := range []map[string]string{en, enAuto} {
+	for _, m := range []map[string]string{en, enAuto, fr, frAuto} {
 		for es, out := range m {
-			if a, b := len(holeRe.FindAllString(es, -1)), len(holeRe.FindAllString(out, -1)); a != b {
+			if a, b := len(holeRe.FindAllString(es, -1)), len(holeRe.FindAllString(out, -1)); a != b || out == "" {
 				t.Errorf("%q tiene %d huecos y su traduccion %d", es, a, b)
+			}
+		}
+	}
+	for _, pair := range [][2]map[string]string{{en, fr}, {fr, en}, {enAuto, frAuto}, {frAuto, enAuto}} {
+		for es := range pair[0] {
+			if _, ok := pair[1][es]; !ok {
+				t.Errorf("%q no esta en todos los idiomas", es)
 			}
 		}
 	}
@@ -185,7 +221,7 @@ func sentence(e ast.Expr) (string, bool) {
 }
 
 // Todo mensaje de error y todo aviso escrito en el codigo tiene traduccion. Si
-// falla, agrega la frase a en.go.
+// falla, agrega la frase a en.go y a los demas idiomas.
 func TestEveryMessageIsTranslated(t *testing.T) {
 	seen := 0
 	check := func(fset *token.FileSet, e ast.Expr) {
@@ -194,8 +230,10 @@ func TestEveryMessageIsTranslated(t *testing.T) {
 			return
 		}
 		seen++
-		if _, ok := dicts[English].all.lookup(dicts[English], s); !ok {
-			t.Errorf("%s: falta traducir %q", fset.Position(e.Pos()), s)
+		for l, d := range dicts {
+			if _, ok := d.all.lookup(d, s); !ok {
+				t.Errorf("%s: falta traducir a %q: %q", fset.Position(e.Pos()), l, s)
+			}
 		}
 	}
 	err := filepath.WalkDir("../..", func(path string, d fs.DirEntry, err error) error {

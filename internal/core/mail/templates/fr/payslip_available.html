@@ -1,0 +1,8 @@
+{{define "preheader"}}Votre bulletin est prêt ({{.Period}})&nbsp;: {{.Net}} net.{{end}}
+{{define "content"}}
+<h1 style="margin:0 0 12px;font-size:22px;line-height:30px;color:#003841;">Votre bulletin est prêt</h1>
+<p style="margin:0 0 12px;font-size:15px;line-height:24px;">Bonjour {{.Name}}, {{.TenantName}} a clôturé la paie&nbsp;: <strong>{{.Period}}</strong> ({{.Range}}).</p>
+<p style="margin:0 0 12px;font-size:15px;line-height:24px;">Net à recevoir&nbsp;: <strong>{{.Net}}</strong>.</p>
+<p style="margin:0;font-size:14px;line-height:22px;">Consultez et téléchargez le bulletin complet dans l'appli ARGOS, dans <strong>Mes bulletins</strong>.</p>
+<p style="margin:16px 0 0;font-size:13px;line-height:20px;color:#7d7d72;">Si quelque chose ne va pas, parlez aux ressources humaines de {{.TenantName}}.</p>
+{{end}}

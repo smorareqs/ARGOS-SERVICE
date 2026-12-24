@@ -1,0 +1,8 @@
+{{define "preheader"}}{{.Guest}} demande {{.Property}}, {{.Range}}.{{end}}
+{{define "content"}}
+<h1 style="margin:0 0 12px;font-size:22px;line-height:30px;color:#003841;">Une réservation est arrivée de votre site web</h1>
+<p style="margin:0 0 12px;font-size:15px;line-height:24px;">Bonjour {{.Name}}, <strong>{{.Guest}}</strong> demande <strong>{{.Property}}</strong>, {{.Range}} ({{.Nights}}).</p>
+<p style="margin:0 0 12px;font-size:15px;line-height:24px;">Elle est <strong>à confirmer</strong>, avec le code {{.Code}}. Vérifiez-la et confirmez-la pour que le voyageur reçoive son e-mail.</p>
+<p style="margin:0;font-size:14px;line-height:22px;">Ouvrir dans ARGOS&nbsp;: {{.Link}}</p>
+<p style="margin:16px 0 0;font-size:13px;line-height:20px;color:#7d7d72;">Elle est arrivée avec la clé API «&nbsp;{{.KeyName}}&nbsp;».</p>
+{{end}}

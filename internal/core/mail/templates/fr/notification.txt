@@ -1,0 +1,9 @@
+{{define "subject"}}{{.Title}} · {{.TenantName}}{{end}}
+{{define "text"}}Bonjour {{.Name}},
+
+{{.Title}}
+{{.Body}}
+
+Ouvrir dans ARGOS : {{.Link}}
+
+Choisissez les avis que vous recevez par e-mail dans l'appli, dans Profil › Notifications.{{end}}

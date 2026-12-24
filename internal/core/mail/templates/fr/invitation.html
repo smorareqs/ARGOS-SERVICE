@@ -1,0 +1,8 @@
+{{define "preheader"}}{{.InviterName}} vous invite à rejoindre {{.TenantName}} sur ARGOS.{{end}}
+{{define "content"}}
+<h1 style="margin:0 0 12px;font-size:22px;line-height:30px;color:#003841;">Vous êtes invité à rejoindre {{.TenantName}}</h1>
+<p style="margin:0 0 12px;font-size:15px;line-height:24px;">{{.InviterName}} vous invite à rejoindre <strong>{{.TenantName}}</strong> sur ARGOS avec le rôle <strong>{{.RoleName}}</strong>.</p>
+{{if .Message}}<p style="margin:0 0 12px;padding:12px 14px;background:#f4f1ea;border-radius:8px;font-size:14px;line-height:22px;">«&nbsp;{{.Message}}&nbsp;»</p>{{end}}
+<p style="margin:0;font-size:15px;line-height:24px;">Acceptez l'invitation pour entrer dans l'entreprise. Le lien expire le {{.ExpiresOn}}.</p>
+{{template "button" (dict "Link" .Link "Label" "Accepter l'invitation")}}
+{{end}}

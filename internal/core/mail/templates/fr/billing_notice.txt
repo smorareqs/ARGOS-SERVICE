@@ -1,0 +1,8 @@
+{{define "subject"}}{{.Title}} · {{.TenantName}}{{end}}
+{{define "text"}}Bonjour {{.Name}}, {{.Summary}}
+{{range .Lines}}
+{{.}}{{end}}
+
+Consultez le forfait et les factures de {{.TenantName}} dans ARGOS, dans Paramètres › Facturation : {{.Link}}
+
+Vous recevez cet e-mail parce que vous gérez la facturation de {{.TenantName}}.{{end}}

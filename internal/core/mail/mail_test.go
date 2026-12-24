@@ -98,9 +98,9 @@ func TestReservationTemplates(t *testing.T) {
 	}
 }
 
-// Cada plantilla del equipo tiene su version en ingles y sus datos se traducen;
-// las del huesped, que no tiene idioma, salen en espanol.
-func TestTemplatesInEnglish(t *testing.T) {
+// Cada plantilla del equipo tiene su version en cada idioma y sus datos se
+// traducen; las del huesped, que no tiene idioma, salen en espanol.
+func TestTemplatesByLanguage(t *testing.T) {
 	svc, err := NewService(&captureSender{}, "ARGOS <no-reply@argos.gt>")
 	if err != nil {
 		t.Fatal(err)
@@ -114,32 +114,46 @@ func TestTemplatesInEnglish(t *testing.T) {
 		"Summary": "emitimos la factura ARG-2026-000001 por Q 690.00.", "Lines": []any{"Vence el 5 dic 2026."},
 		"Guest": "Lucía", "Property": "A-1 · Casa", "Nights": "3 noches", "Code": "ARG-7K3P9Q", "KeyName": "Sitio",
 	}
-	for name, want := range map[string]string{
-		TemplateInvitation:           "The ARGOS team invited you to Garrent on ARGOS",
-		TemplatePasswordReset:        "Reset your ARGOS password",
-		TemplatePasswordChanged:      "Your ARGOS password changed",
-		"notification":               "New task: check-out cleaning · Garrent",
-		TemplatePayslipAvailable:     "Your payslip for 16–30 Nov 2026 is ready",
-		TemplateDisciplinaryNotice:   "You have a disciplinary action to read · Garrent",
-		TemplateBillingNotice:        "New task: check-out cleaning · Garrent",
-		TemplateReservationRequested: "Booking to confirm: A-1 · Casa, from 16 November 2026 to 30 November 2026",
+	for lang, subjects := range map[i18n.Lang]map[string]string{
+		i18n.English: {
+			TemplateInvitation:           "The ARGOS team invited you to Garrent on ARGOS",
+			TemplatePasswordReset:        "Reset your ARGOS password",
+			TemplatePasswordChanged:      "Your ARGOS password changed",
+			"notification":               "New task: check-out cleaning · Garrent",
+			TemplatePayslipAvailable:     "Your payslip for 16–30 Nov 2026 is ready",
+			TemplateDisciplinaryNotice:   "You have a disciplinary action to read · Garrent",
+			TemplateBillingNotice:        "New task: check-out cleaning · Garrent",
+			TemplateReservationRequested: "Booking to confirm: A-1 · Casa, from 16 November 2026 to 30 November 2026",
+		},
+		i18n.French: {
+			TemplateInvitation:           "L'équipe ARGOS vous invite à rejoindre Garrent sur ARGOS",
+			TemplatePasswordReset:        "Réinitialisez votre mot de passe ARGOS",
+			TemplatePasswordChanged:      "Votre mot de passe ARGOS a changé",
+			"notification":               "Nouvelle tâche : ménage de départ · Garrent",
+			TemplatePayslipAvailable:     "Votre bulletin est prêt · Quinzaine 16–30 nov. 2026",
+			TemplateDisciplinaryNotice:   "Vous avez une mesure disciplinaire à lire · Garrent",
+			TemplateBillingNotice:        "Nouvelle tâche : ménage de départ · Garrent",
+			TemplateReservationRequested: "Réservation à confirmer : A-1 · Casa, du 16 novembre 2026 au 30 novembre 2026",
+		},
 	} {
-		m, err := svc.Render(i18n.English, "x@y.gt", name, data)
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		if m.Subject != want {
-			t.Errorf("%s: asunto %q", name, m.Subject)
-		}
-		for _, es := range []string{"Hola ", " el ", "contraseña", "noviembre", "Vence", "noches", `lang="es"`} {
-			if strings.Contains(strings.ReplaceAll(m.HTML+m.Text, "Hola, 5 dic", ""), es) {
-				t.Errorf("%s: queda %q en español", name, es)
+		for name, want := range subjects {
+			m, err := svc.Render(lang, "x@y.gt", name, data)
+			if err != nil {
+				t.Fatalf("%s %s: %v", lang, name, err)
+			}
+			if m.Subject != want {
+				t.Errorf("%s %s: asunto %q", lang, name, m.Subject)
+			}
+			for _, es := range []string{"Hola ", " el ", "contraseña", "noviembre", "Vence", "noches", `lang="es"`} {
+				if strings.Contains(strings.ReplaceAll(m.HTML+m.Text, "Hola, 5 dic", ""), es) {
+					t.Errorf("%s %s: queda %q en español", lang, name, es)
+				}
 			}
 		}
-	}
-	invite, _ := svc.Render(i18n.English, "x@y.gt", TemplateInvitation, data)
-	if !strings.Contains(invite.Text, "Hola, 5 dic") {
-		t.Error("el mensaje de quien invita no se traduce")
+		invite, _ := svc.Render(lang, "x@y.gt", TemplateInvitation, data)
+		if !strings.Contains(invite.Text, "Hola, 5 dic") {
+			t.Errorf("%s: el mensaje de quien invita no se traduce", lang)
+		}
 	}
 	guest, err := svc.Render(i18n.English, "x@y.gt", TemplateReservationCancelled, map[string]any{"GuestName": "Lucía", "Code": "ARG-1"})
 	if err != nil || !strings.Contains(guest.HTML, `lang="es"`) {
