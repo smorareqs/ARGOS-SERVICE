@@ -36,7 +36,7 @@ type ScheduleItem struct {
 	Kind         string         `json:"kind" enum:"plan,ticket"`
 	ID           uuid.UUID      `json:"id" format:"uuid" doc:"Id del plan o del ticket."`
 	Date         string         `json:"date" format:"date"`
-	Title        string         `json:"title"`
+	Title        string         `json:"title" i18n:"auto"`
 	Status       string         `json:"status" doc:"Plan: ok, upcoming, overdue. Ticket: su estado."`
 	Overdue      bool           `json:"overdue" doc:"La fecha ya paso y sigue pendiente."`
 	Urgency      *string        `json:"urgency" nullable:"true" enum:"low,medium,high,critical"`

@@ -1,0 +1,8 @@
+{{define "subject"}}Booking to confirm: {{.Property}}, {{.Range}}{{end}}
+{{define "text"}}Hi {{.Name}}, {{.Guest}} requested {{.Property}}, {{.Range}} ({{.Nights}}).
+
+It's to be confirmed, with the code {{.Code}}. Review it and confirm it so the guest gets their email.
+
+Open it in ARGOS: {{.Link}}
+
+It came in with the API key “{{.KeyName}}”.{{end}}

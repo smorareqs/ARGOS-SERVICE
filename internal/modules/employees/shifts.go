@@ -67,7 +67,7 @@ type RotationSet struct {
 // Shift es el turno de una persona en un dia.
 type Shift struct {
 	TemplateID      *uuid.UUID `json:"template_id" format:"uuid" nullable:"true"`
-	Label           string     `json:"label"`
+	Label           string     `json:"label" i18n:"text"`
 	Code            string     `json:"code"`
 	Color           string     `json:"color"`
 	StartsAt        string     `json:"starts_at"`

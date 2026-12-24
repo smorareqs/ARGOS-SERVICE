@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/smorareqs/argos-service/internal/core/i18n"
 )
 
 type captureSender struct{ last Message }
@@ -24,7 +26,7 @@ func TestRenderTemplates(t *testing.T) {
 		"Link": "http://localhost:4200/invitacion?token=abc", "ExpiresOn": "28 de noviembre",
 		"Message": "<script>alert(1)</script>",
 	}
-	if err := svc.Send(context.Background(), "jorge@garrent.gt", TemplateInvitation, data); err != nil {
+	if err := svc.Send(context.Background(), i18n.Spanish, "jorge@garrent.gt", TemplateInvitation, data); err != nil {
 		t.Fatal(err)
 	}
 	m := sender.last
@@ -42,11 +44,11 @@ func TestRenderTemplates(t *testing.T) {
 	}
 
 	for _, name := range []string{TemplatePasswordReset, TemplatePasswordChanged} {
-		if _, err := svc.Render("x@y.gt", name, map[string]any{"Name": "Ana", "Link": "http://l", "Minutes": 60, "When": "hoy"}); err != nil {
+		if _, err := svc.Render(i18n.Spanish, "x@y.gt", name, map[string]any{"Name": "Ana", "Link": "http://l", "Minutes": 60, "When": "hoy"}); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if _, err := svc.Render("x@y.gt", "no_existe", nil); err == nil {
+	if _, err := svc.Render(i18n.Spanish, "x@y.gt", "no_existe", nil); err == nil {
 		t.Error("una plantilla desconocida debe fallar")
 	}
 }
@@ -65,7 +67,7 @@ func TestReservationTemplates(t *testing.T) {
 		}
 	}
 	for _, name := range []string{TemplateReservationConfirmed, TemplateReservationReminder, TemplateReservationCancelled} {
-		m, err := svc.Render("lucia@correo.com", name, stay())
+		m, err := svc.Render(i18n.Spanish, "lucia@correo.com", name, stay())
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -76,7 +78,7 @@ func TestReservationTemplates(t *testing.T) {
 			t.Errorf("%s: falta el código de la reserva", name)
 		}
 	}
-	confirmed, _ := svc.Render("lucia@correo.com", TemplateReservationConfirmed, stay())
+	confirmed, _ := svc.Render(i18n.Spanish, "lucia@correo.com", TemplateReservationConfirmed, stay())
 	if !strings.Contains(confirmed.HTML, "482913") || !strings.Contains(confirmed.HTML, "Pide la llave") {
 		t.Error("la confirmación debe llevar el código de la app y las instrucciones")
 	}
@@ -86,12 +88,61 @@ func TestReservationTemplates(t *testing.T) {
 	} {
 		data := stay()
 		data["Kind"], data["Amount"], data["Balance"], data["HasBalance"] = kind, "Q 1,200.00", "Q 0.00", false
-		m, err := svc.Render("lucia@correo.com", TemplateDepositUpdate, data)
+		m, err := svc.Render(i18n.Spanish, "lucia@correo.com", TemplateDepositUpdate, data)
 		if err != nil {
 			t.Fatalf("depósito %s: %v", kind, err)
 		}
 		if m.Subject != subject || !strings.Contains(m.HTML, "Q 1,200.00") {
 			t.Errorf("depósito %s: asunto %q", kind, m.Subject)
 		}
+	}
+}
+
+// Cada plantilla del equipo tiene su version en ingles y sus datos se traducen;
+// las del huesped, que no tiene idioma, salen en espanol.
+func TestTemplatesInEnglish(t *testing.T) {
+	svc, err := NewService(&captureSender{}, "ARGOS <no-reply@argos.gt>")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := map[string]any{
+		"Name": "Ana", "TenantName": "Garrent", "Link": "http://l", "InviterName": "El equipo de ARGOS", "RoleName": "Ama de llaves",
+		"ExpiresOn": "28 de noviembre de 2026", "Message": "Hola, 5 dic", "Minutes": 60, "When": "21 de noviembre de 2026 a las 14:05",
+		"Title": "Nueva tarea: limpieza de salida", "Body": "A-1 · Casa · 26 nov 11:00–15:00", "Period": "Quincena 16–30 nov 2026",
+		"Range": "del 16 de noviembre de 2026 al 30 de noviembre de 2026", "Net": "Q 1,200.00", "TypeLabel": "una suspensión",
+		"Date": "3 de noviembre de 2026", "Suspension": true, "SuspensionFrom": "4 de noviembre de 2026", "SuspensionTo": "5 de noviembre de 2026",
+		"Summary": "emitimos la factura ARG-2026-000001 por Q 690.00.", "Lines": []any{"Vence el 5 dic 2026."},
+		"Guest": "Lucía", "Property": "A-1 · Casa", "Nights": "3 noches", "Code": "ARG-7K3P9Q", "KeyName": "Sitio",
+	}
+	for name, want := range map[string]string{
+		TemplateInvitation:           "The ARGOS team invited you to Garrent on ARGOS",
+		TemplatePasswordReset:        "Reset your ARGOS password",
+		TemplatePasswordChanged:      "Your ARGOS password changed",
+		"notification":               "New task: check-out cleaning · Garrent",
+		TemplatePayslipAvailable:     "Your payslip for 16–30 Nov 2026 is ready",
+		TemplateDisciplinaryNotice:   "You have a disciplinary action to read · Garrent",
+		TemplateBillingNotice:        "New task: check-out cleaning · Garrent",
+		TemplateReservationRequested: "Booking to confirm: A-1 · Casa, from 16 November 2026 to 30 November 2026",
+	} {
+		m, err := svc.Render(i18n.English, "x@y.gt", name, data)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if m.Subject != want {
+			t.Errorf("%s: asunto %q", name, m.Subject)
+		}
+		for _, es := range []string{"Hola ", " el ", "contraseña", "noviembre", "Vence", "noches", `lang="es"`} {
+			if strings.Contains(strings.ReplaceAll(m.HTML+m.Text, "Hola, 5 dic", ""), es) {
+				t.Errorf("%s: queda %q en español", name, es)
+			}
+		}
+	}
+	invite, _ := svc.Render(i18n.English, "x@y.gt", TemplateInvitation, data)
+	if !strings.Contains(invite.Text, "Hola, 5 dic") {
+		t.Error("el mensaje de quien invita no se traduce")
+	}
+	guest, err := svc.Render(i18n.English, "x@y.gt", TemplateReservationCancelled, map[string]any{"GuestName": "Lucía", "Code": "ARG-1"})
+	if err != nil || !strings.Contains(guest.HTML, `lang="es"`) {
+		t.Errorf("el correo del huésped va en español: %v", err)
 	}
 }

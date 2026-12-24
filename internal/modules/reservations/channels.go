@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/smorareqs/argos-service/internal/core/database"
+	"github.com/smorareqs/argos-service/internal/core/i18n"
 	"github.com/smorareqs/argos-service/internal/core/optional"
 	"github.com/smorareqs/argos-service/internal/modules/audit"
 	"github.com/smorareqs/argos-service/internal/modules/authz"
@@ -68,6 +69,7 @@ func (s *Service) UpdateChannel(ctx context.Context, actor authz.Actor, id uuid.
 		if err != nil {
 			return ChannelRead{}, err
 		}
+		in.Name = i18n.Keep(cur.Name, i18n.Auto(i18n.From(ctx), cur.Name), in.Name)
 		v, fields := mergeChannel(cur, in)
 		if len(fields) == 0 {
 			return cur, nil

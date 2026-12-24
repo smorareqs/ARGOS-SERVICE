@@ -6384,6 +6384,14 @@ components:
           type: string
         is_platform_admin:
           type: boolean
+        language:
+          description: Idioma en que lee ARGOS, sus avisos y sus correos; null = no ha elegido (español).
+          enum:
+            - es
+            - en
+          type:
+            - string
+            - "null"
         phone:
           type:
             - string
@@ -6395,6 +6403,7 @@ components:
         - email
         - full_name
         - phone
+        - language
         - totp_enabled
         - is_platform_admin
       type: object
@@ -8686,6 +8695,12 @@ components:
       properties:
         full_name:
           maxLength: 255
+          type: string
+        language:
+          description: Idioma de la web, la app, los avisos y los correos.
+          enum:
+            - es
+            - en
           type: string
         phone:
           description: Cadena vacia para quitarlo.
@@ -13862,6 +13877,10 @@ components:
       scheme: bearer
       type: http
 info:
+  description: |-
+    API de ARGOS.
+
+    **Idioma.** Los textos que escribe el servidor (el `detail` de los errores, los avisos, las alertas, los estados y los nombres de los roles del sistema) salen en el idioma de la cabecera `Accept-Language`: `es` (por defecto) o `en`. Los push, los correos y los avisos por WebSocket usan el idioma de la cuenta (`language` en `GET` y `PATCH /auth/me`). Lo que escriben las personas no se traduce.
   title: ARGOS
   version: 0.1.0
 openapi: 3.1.0
@@ -15195,7 +15214,7 @@ paths:
           description: Internal Server Error
       security:
         - bearerAuth: []
-      summary: Cambiar nombre o telefono
+      summary: Cambiar nombre, telefono o idioma
       tags:
         - auth
   /api/v1/auth/password/change:

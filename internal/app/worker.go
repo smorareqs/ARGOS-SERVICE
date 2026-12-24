@@ -52,7 +52,11 @@ func NewJobRegistry(svc Services, mailer *mail.Service) *jobs.Registry {
 		if err := json.Unmarshal(job.Payload, &e); err != nil {
 			return fmt.Errorf("payload de correo invalido: %w", err)
 		}
-		return mailer.Send(ctx, e.To, e.Template, e.Data)
+		lang, err := svc.Auth.EmailLanguage(ctx, e.To, e.Language)
+		if err != nil {
+			return err
+		}
+		return mailer.Send(ctx, lang, e.To, e.Template, e.Data)
 	}, jobs.ScrubPayload())
 	r.Register(jobs.TypeStorageCleanup, func(ctx context.Context, _ jobs.Running) error {
 		return svc.Files.Cleanup(ctx)

@@ -153,7 +153,7 @@ type CodeRead struct {
 	ValidFrom       time.Time `db:"valid_from" json:"valid_from"`
 	ValidTo         time.Time `db:"valid_to" json:"valid_to"`
 	Status          string    `db:"status" json:"status" enum:"scheduled,active,revoked,failed"`
-	LastError       *string   `db:"last_error" json:"last_error" nullable:"true"`
+	LastError       *string   `db:"last_error" json:"last_error" i18n:"text" nullable:"true"`
 	Attempts        int       `db:"attempts" json:"attempts"`
 	UpdatedAt       time.Time `db:"updated_at" json:"updated_at"`
 }
@@ -166,7 +166,7 @@ type GuestLock struct {
 	ValidFrom  *time.Time `json:"valid_from" nullable:"true"`
 	ValidTo    *time.Time `json:"valid_to" nullable:"true"`
 	ShowsAt    *time.Time `json:"shows_at" nullable:"true" doc:"Desde cuando se vera el codigo."`
-	Message    string     `json:"message"`
+	Message    string     `json:"message" i18n:"text"`
 	HasLock    bool       `json:"has_lock" doc:"La propiedad tiene cerradura inteligente."`
 }
 

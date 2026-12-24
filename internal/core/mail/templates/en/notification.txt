@@ -1,0 +1,9 @@
+{{define "subject"}}{{.Title}} · {{.TenantName}}{{end}}
+{{define "text"}}Hi {{.Name}},
+
+{{.Title}}
+{{.Body}}
+
+Open it in ARGOS: {{.Link}}
+
+You can choose which notifications you get by email in the app, in Profile › Notifications.{{end}}

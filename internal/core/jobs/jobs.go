@@ -85,6 +85,8 @@ type Email struct {
 	To       string         `json:"to"`
 	Template string         `json:"template"`
 	Data     map[string]any `json:"data"`
+	// Language es el idioma si la cuenta de To no ha elegido uno.
+	Language string `json:"language,omitempty"`
 }
 
 // EnqueueEmail encola un correo con plantilla.

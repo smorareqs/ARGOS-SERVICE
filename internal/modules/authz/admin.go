@@ -13,6 +13,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/smorareqs/argos-service/internal/core/database"
+	"github.com/smorareqs/argos-service/internal/core/i18n"
 	"github.com/smorareqs/argos-service/internal/modules/audit"
 )
 
@@ -28,8 +29,8 @@ import (
 type RoleRead struct {
 	ID          uuid.UUID    `json:"id" format:"uuid"`
 	Key         RoleKey      `json:"key"`
-	Name        string       `json:"name"`
-	Description *string      `json:"description" nullable:"true"`
+	Name        string       `json:"name" i18n:"text"`
+	Description *string      `json:"description" i18n:"text" nullable:"true"`
 	IsSystem    bool         `json:"is_system"`
 	Scoped      bool         `json:"scoped" doc:"true si solo ve sus propiedades asignadas o propias."`
 	Members     int          `json:"members"`
@@ -63,7 +64,7 @@ type MemberRead struct {
 	Phone           *string          `json:"phone" nullable:"true"`
 	RoleID          uuid.UUID        `json:"role_id" format:"uuid"`
 	RoleKey         RoleKey          `json:"role_key"`
-	RoleName        string           `json:"role_name"`
+	RoleName        string           `json:"role_name" i18n:"text"`
 	Status          MembershipStatus `json:"status" enum:"active,suspended,invited"`
 	TOTPEnabled     bool             `json:"totp_enabled"`
 	PropertiesCount int              `json:"properties_count" doc:"Propiedades asignadas o propias."`
@@ -370,6 +371,11 @@ func (s *Service) RevokeMemberSessions(ctx context.Context, actor Actor, tenantI
 // personalizado.
 func applyRoleUpdate(ctx context.Context, repo *Repository, actor Actor, role RoleSummary, in RoleUpdate) error {
 	name, description := role.Name, role.Description
+	l := i18n.From(ctx)
+	in.Name = i18n.Keep(role.Name, i18n.Text(l, role.Name), in.Name)
+	if role.Description != nil {
+		in.Description = i18n.Keep(*role.Description, i18n.Text(l, *role.Description), in.Description)
+	}
 	if in.Name != nil {
 		var err error
 		if name, err = roleName(*in.Name); err != nil {

@@ -99,7 +99,7 @@ type BookingRead struct {
 	Date            string     `db:"date" json:"date" format:"date"`
 	Start           string     `db:"start" json:"start" doc:"HH:MM"`
 	End             string     `db:"end" json:"end" doc:"HH:MM"`
-	GuestName       string     `db:"guest_name" json:"guest_name"`
+	GuestName       string     `db:"guest_name" json:"guest_name" i18n:"auto"`
 	PropertyCode    string     `db:"property_code" json:"property_code"`
 	ReservationID   *uuid.UUID `db:"reservation_id" json:"reservation_id" format:"uuid" nullable:"true"`
 	ReservationCode *string    `db:"reservation_code" json:"reservation_code" nullable:"true"`

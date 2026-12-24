@@ -61,7 +61,7 @@ type MembershipRead struct {
 	TenantName    string        `json:"tenant_name"`
 	TenantLogoURL *string       `json:"tenant_logo_url" nullable:"true"`
 	RoleKey       authz.RoleKey `json:"role_key"`
-	RoleName      string        `json:"role_name"`
+	RoleName      string        `json:"role_name" i18n:"text"`
 }
 
 // NewMembershipRead construye la representacion publica de m.
@@ -129,6 +129,7 @@ type MeUser struct {
 	Email           string    `json:"email"`
 	FullName        string    `json:"full_name"`
 	Phone           *string   `json:"phone" nullable:"true"`
+	Language        *string   `json:"language" enum:"es,en" nullable:"true" doc:"Idioma en que lee ARGOS, sus avisos y sus correos; null = no ha elegido (español)."`
 	TOTPEnabled     bool      `json:"totp_enabled"`
 	IsPlatformAdmin bool      `json:"is_platform_admin"`
 }
@@ -152,7 +153,7 @@ type MeTenant struct {
 // MeRole es el rol en la empresa activa.
 type MeRole struct {
 	Key  authz.RoleKey `json:"key"`
-	Name string        `json:"name"`
+	Name string        `json:"name" i18n:"text"`
 }
 
 // MeResponse es la respuesta de GET /auth/me. Tenant y Role son null en modo

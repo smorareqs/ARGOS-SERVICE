@@ -1,0 +1,7 @@
+{{define "preheader"}}You have {{.TypeLabel}} on your record. Read it and confirm you received it.{{end}}
+{{define "content"}}
+<h1 style="margin:0 0 12px;font-size:22px;line-height:30px;color:#003841;">You have a disciplinary action to read</h1>
+<p style="margin:0 0 12px;font-size:15px;line-height:24px;">Hi {{.Name}}, {{.TenantName}} recorded <strong>{{.TypeLabel}}</strong> dated {{.Date}}.{{if .Suspension}} Suspended from {{.SuspensionFrom}} to {{.SuspensionTo}}.{{end}}</p>
+<p style="margin:0;font-size:14px;line-height:22px;">Go to the ARGOS app, in <strong>My history</strong>, to read the details and acknowledge it. You can leave a note with your side of the story.</p>
+<p style="margin:16px 0 0;font-size:13px;line-height:20px;color:#7d7d72;">This doesn't change your salary. If you have questions, talk to human resources at {{.TenantName}}.</p>
+{{end}}

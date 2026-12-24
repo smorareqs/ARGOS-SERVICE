@@ -51,6 +51,8 @@ type env struct {
 	t   *testing.T
 	srv *httptest.Server
 	svc app.Services
+	// lang es el Accept-Language de las peticiones (vacio: sin cabecera).
+	lang string
 }
 
 type response struct {
@@ -135,6 +137,9 @@ func (e *env) do(method, path, token string, payload any) response {
 	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if e.lang != "" {
+		req.Header.Set("Accept-Language", e.lang)
 	}
 	if payload != nil {
 		req.Header.Set("Content-Type", "application/json")

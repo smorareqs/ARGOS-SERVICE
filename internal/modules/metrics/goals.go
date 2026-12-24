@@ -41,11 +41,11 @@ var units = map[string]string{
 type GoalRead struct {
 	ID              uuid.UUID  `json:"id" format:"uuid"`
 	Title           string     `json:"title"`
-	Scope           string     `json:"scope" doc:"A quien aplica, en palabras."`
+	Scope           string     `json:"scope" i18n:"text" doc:"A quien aplica, en palabras."`
 	Target          float64    `json:"target"`
 	Current         float64    `json:"current" doc:"Promedio por persona en el periodo en curso."`
-	Unit            string     `json:"unit"`
-	Reward          string     `json:"reward"`
+	Unit            string     `json:"unit" i18n:"text"`
+	Reward          string     `json:"reward" i18n:"text"`
 	Metric          string     `json:"metric" enum:"cleanings_done,checklist_compliance,on_time_rate,late_count,returned_count,avg_minutes,tickets_reported"`
 	Comparator      string     `json:"comparator" enum:">=,<="`
 	PeriodKind      string     `json:"period_kind" enum:"weekly,monthly"`
@@ -88,11 +88,11 @@ type GoalProgress struct {
 	Title   string    `json:"title"`
 	Target  float64   `json:"target"`
 	Current float64   `json:"current"`
-	Unit    string    `json:"unit"`
-	Reward  string    `json:"reward"`
+	Unit    string    `json:"unit" i18n:"text"`
+	Reward  string    `json:"reward" i18n:"text"`
 	Lower   bool      `json:"lower_is_better"`
 	Met     bool      `json:"met"`
-	Period  string    `json:"period" doc:"Esta semana o este mes."`
+	Period  string    `json:"period" i18n:"text" doc:"Esta semana o este mes."`
 }
 
 // IncentiveRead es un incentivo (W-K3).
@@ -107,7 +107,7 @@ type IncentiveRead struct {
 	Status      string     `db:"status" json:"status" enum:"pending,approved,rejected,paid"`
 	PeriodStart string     `db:"period_start" json:"period_start" format:"date"`
 	PeriodEnd   string     `db:"period_end" json:"period_end" format:"date"`
-	Period      string     `db:"-" json:"period" doc:"El periodo en palabras."`
+	Period      string     `db:"-" json:"period" i18n:"text" doc:"El periodo en palabras."`
 	DecidedAt   *time.Time `db:"decided_at" json:"decided_at" nullable:"true"`
 }
 

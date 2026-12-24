@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/smorareqs/argos-service/internal/core/i18n"
 	"github.com/smorareqs/argos-service/internal/core/ratelimit"
 	"github.com/smorareqs/argos-service/internal/core/reqctx"
 )
@@ -40,7 +41,7 @@ func RateLimitIP(l *ratelimit.Limiter, prefixes ...string) func(http.Handler) ht
 			w.WriteHeader(http.StatusTooManyRequests)
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"title": http.StatusText(http.StatusTooManyRequests), "status": http.StatusTooManyRequests,
-				"detail": "Demasiadas peticiones seguidas. Espera un momento y vuelve a intentar.",
+				"detail": i18n.Text(i18n.From(r.Context()), "Demasiadas peticiones seguidas. Espera un momento y vuelve a intentar."),
 			})
 		})
 	}

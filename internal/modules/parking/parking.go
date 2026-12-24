@@ -92,7 +92,7 @@ type AssignmentRead struct {
 	Covered         bool      `db:"covered" json:"covered"`
 	ReservationID   uuid.UUID `db:"reservation_id" json:"reservation_id" format:"uuid"`
 	ReservationCode string    `db:"reservation_code" json:"reservation_code"`
-	GuestName       string    `db:"guest_name" json:"guest_name"`
+	GuestName       string    `db:"guest_name" json:"guest_name" i18n:"auto"`
 	PropertyCode    string    `db:"property_code" json:"property_code"`
 	Plate           string    `db:"vehicle_plate" json:"plate"`
 	Description     *string   `db:"vehicle_description" json:"vehicle_description" nullable:"true"`
@@ -113,7 +113,7 @@ type AssignmentCreate struct {
 type StayRead struct {
 	ReservationID   uuid.UUID `db:"id" json:"reservation_id" format:"uuid"`
 	ReservationCode string    `db:"code" json:"reservation_code"`
-	GuestName       string    `db:"guest_name" json:"guest_name"`
+	GuestName       string    `db:"guest_name" json:"guest_name" i18n:"auto"`
 	PropertyCode    string    `db:"property_code" json:"property_code"`
 	Building        string    `db:"building" json:"building"`
 	From            string    `db:"check_in_date" json:"from" format:"date"`
