@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/smorareqs/argos-service/internal/core/database"
+	"github.com/smorareqs/argos-service/internal/core/i18n"
 	"github.com/smorareqs/argos-service/internal/core/paging"
 )
 
@@ -19,11 +20,11 @@ type EntryRead struct {
 	ActorID      *uuid.UUID     `db:"actor_user_id" json:"actor_id" format:"uuid" nullable:"true"`
 	ActorName    *string        `db:"actor_name" json:"actor_name" nullable:"true" doc:"null = el sistema."`
 	ActorEmail   *string        `db:"actor_email" json:"actor_email" nullable:"true"`
-	ActorRole    *string        `db:"actor_role" json:"actor_role" nullable:"true" doc:"Rol actual de la persona en la empresa."`
+	ActorRole    *string        `db:"actor_role" json:"actor_role" i18n:"text" nullable:"true" doc:"Rol actual de la persona en la empresa."`
 	Action       string         `db:"action" json:"action" doc:"<entidad>.<verbo>, p. ej. property.updated."`
 	Entity       string         `db:"entity" json:"entity"`
 	EntityID     *uuid.UUID     `db:"entity_id" json:"entity_id" format:"uuid" nullable:"true"`
-	EntityLabel  *string        `db:"entity_label" json:"entity_label" nullable:"true" doc:"Nombre legible de la entidad (codigo, nombre o correo)."`
+	EntityLabel  *string        `db:"entity_label" json:"entity_label" i18n:"auto" nullable:"true" doc:"Nombre legible de la entidad (codigo, nombre o correo)."`
 	PropertyID   *uuid.UUID     `db:"property_id" json:"property_id" format:"uuid" nullable:"true"`
 	PropertyCode *string        `db:"property_code" json:"property_code" nullable:"true"`
 	PropertyName *string        `db:"property_name" json:"property_name" nullable:"true"`
@@ -92,6 +93,13 @@ FROM audit_log l
 LEFT JOIN shared.users u ON u.id = l.actor_user_id
 LEFT JOIN properties p ON p.id = l.property_id`
 
+// systemLabel son las entidades cuyo nombre escribe el servidor (el mensaje de
+// una alerta, el nombre de un periodo): se traduce entero. En las demas lo
+// escriben las personas y solo cambia lo que cubre la etiqueta i18n:"auto".
+var systemLabel = map[string]bool{
+	"alert": true, "booking_channel": true, "ical_feed": true, "payroll_entry": true, "payroll_period": true,
+}
+
 // List devuelve una pagina de la bitacora de la empresa, lo mas reciente
 // primero. q opera en el schema de la empresa tenantID.
 func List(ctx context.Context, q database.Querier, tenantID uuid.UUID, f Filter) ([]EntryRead, *string, error) {
@@ -128,6 +136,12 @@ func List(ctx context.Context, q database.Querier, tenantID uuid.UUID, f Filter)
 	items, err := pgx.CollectRows(rows, pgx.RowToStructByName[EntryRead])
 	if err != nil {
 		return nil, nil, err
+	}
+	for i, r := range items {
+		if r.EntityLabel != nil && systemLabel[r.Entity] {
+			label := i18n.Text(i18n.From(ctx), *r.EntityLabel)
+			items[i].EntityLabel = &label
+		}
 	}
 	items, next := paging.Page(items, limit, func(r EntryRead) []string {
 		return []string{r.CreatedAt.UTC().Format(time.RFC3339Nano), r.ID.String()}

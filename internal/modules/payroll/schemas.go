@@ -36,7 +36,7 @@ type SettingsInput struct {
 // PeriodRead es un periodo de nomina con sus totales (W-J2).
 type PeriodRead struct {
 	ID             uuid.UUID  `json:"id"`
-	Name           string     `json:"name"`
+	Name           string     `json:"name" i18n:"text"`
 	Kind           string     `json:"kind" enum:"biweekly,monthly"`
 	PeriodStart    string     `json:"period_start" format:"date"`
 	PeriodEnd      string     `json:"period_end" format:"date"`
@@ -178,7 +178,7 @@ type EntryUpdate struct {
 // EmployeeEntry es una linea con su periodo (ficha del colaborador, W-D2).
 type EmployeeEntry struct {
 	Line
-	PeriodName   string `json:"period_name"`
+	PeriodName   string `json:"period_name" i18n:"text"`
 	PeriodStart  string `json:"period_start" format:"date"`
 	PeriodEnd    string `json:"period_end" format:"date"`
 	PeriodStatus string `json:"period_status" enum:"draft,review,closed"`

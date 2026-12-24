@@ -1,0 +1,8 @@
+{{define "preheader"}}Your payslip for {{.Period}} is ready: {{.Net}} net.{{end}}
+{{define "content"}}
+<h1 style="margin:0 0 12px;font-size:22px;line-height:30px;color:#003841;">Your payslip is ready</h1>
+<p style="margin:0 0 12px;font-size:15px;line-height:24px;">Hi {{.Name}}, {{.TenantName}} closed the payroll for <strong>{{.Period}}</strong> ({{.Range}}).</p>
+<p style="margin:0 0 12px;font-size:15px;line-height:24px;">Net to receive: <strong>{{.Net}}</strong>.</p>
+<p style="margin:0;font-size:14px;line-height:22px;">You can see and download the full payslip in the ARGOS app, in <strong>My payslips</strong>.</p>
+<p style="margin:16px 0 0;font-size:13px;line-height:20px;color:#7d7d72;">If something doesn't add up, talk to human resources at {{.TenantName}}.</p>
+{{end}}

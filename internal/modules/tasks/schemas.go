@@ -27,9 +27,9 @@ type TaskConsumption struct {
 type TaskTimelineEvent struct {
 	At     time.Time `json:"at"`
 	Type   string    `json:"type"`
-	Text   string    `json:"text"`
-	Actor  string    `json:"actor" doc:"Nombre de quien lo hizo; \"Sistema\" si fue un trabajo."`
-	Detail *string   `json:"detail,omitempty" nullable:"true"`
+	Text   string    `json:"text" i18n:"text"`
+	Actor  string    `json:"actor" i18n:"auto" doc:"Nombre de quien lo hizo; \"Sistema\" si fue un trabajo."`
+	Detail *string   `json:"detail,omitempty" i18n:"auto" nullable:"true"`
 }
 
 // TaskRead es una tarea como la muestran la web (itinerario) y la app.
@@ -64,7 +64,7 @@ type TaskRead struct {
 	Notes           *string                `db:"notes" json:"notes" nullable:"true"`
 	CompletionNotes *string                `db:"completion_notes" json:"completion_notes" nullable:"true"`
 	Consumption     []TaskConsumption      `db:"consumption" json:"consumption"`
-	Discrepancy     *string                `db:"discrepancy" json:"discrepancy" nullable:"true" doc:"Resumen de las diferencias de inventario abiertas."`
+	Discrepancy     *string                `db:"discrepancy" json:"discrepancy" i18n:"text" nullable:"true" doc:"Resumen de las diferencias de inventario abiertas."`
 	Timeline        []TaskTimelineEvent    `db:"-" json:"timeline"`
 	CreatedAt       time.Time              `db:"created_at" json:"created_at"`
 	UpdatedAt       time.Time              `db:"updated_at" json:"updated_at"`
@@ -116,7 +116,7 @@ type TaskAssignee struct {
 	ID          uuid.UUID   `db:"id" json:"id" format:"uuid"`
 	Name        string      `db:"name" json:"name"`
 	Initials    string      `db:"-" json:"initials"`
-	Role        string      `db:"role" json:"role"`
+	Role        string      `db:"role" json:"role" i18n:"text"`
 	Scoped      bool        `db:"scoped" json:"scoped" doc:"Solo puede atender sus propiedades asignadas."`
 	PropertyIDs []uuid.UUID `db:"property_ids" json:"property_ids" doc:"Sus propiedades asignadas (vacio si no tiene alcance restringido)."`
 }

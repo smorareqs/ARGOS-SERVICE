@@ -44,7 +44,7 @@ type PersonMetrics struct {
 	ID                  uuid.UUID  `db:"id" json:"id" format:"uuid" doc:"Usuario."`
 	EmployeeID          *uuid.UUID `db:"employee_id" json:"employee_id" format:"uuid" nullable:"true"`
 	Name                string     `db:"name" json:"name"`
-	Role                string     `db:"role" json:"role"`
+	Role                string     `db:"role" json:"role" i18n:"text"`
 	RoleKey             string     `db:"role_key" json:"role_key"`
 	Cleanings           int        `db:"cleanings" json:"cleanings"`
 	OnTime              int        `db:"on_time" json:"on_time" doc:"0-100: terminadas sin retraso."`

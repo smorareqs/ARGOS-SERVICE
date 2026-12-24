@@ -25,7 +25,7 @@ type CheckoutInput struct {
 // CheckoutResult es la respuesta del cobro.
 type CheckoutResult struct {
 	Status      string   `json:"status" enum:"succeeded,failed,redirect"`
-	Message     string   `json:"message"`
+	Message     string   `json:"message" i18n:"text"`
 	RedirectURL *string  `json:"redirect_url" nullable:"true" doc:"Con una pasarela real: abre esta página para pagar."`
 	Overview    Overview `json:"overview"`
 }

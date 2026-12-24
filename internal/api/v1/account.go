@@ -119,7 +119,7 @@ func registerSessions(grp huma.API, svc *auth.Service, secured securer) {
 
 	huma.Register(grp, secured(huma.Operation{
 		OperationID: "update-me", Method: http.MethodPatch, Path: "/me",
-		Summary: "Cambiar nombre o telefono", Errors: []int{http.StatusUnprocessableEntity},
+		Summary: "Cambiar nombre, telefono o idioma", Errors: []int{http.StatusUnprocessableEntity},
 	}), authed(func(ctx context.Context, p auth.Principal, in *profileInput) (*profileOutput, error) {
 		out, err := svc.UpdateProfile(ctx, p, in.Body)
 		return &profileOutput{Body: out}, err

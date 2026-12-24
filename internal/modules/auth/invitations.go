@@ -356,7 +356,7 @@ func (s *Service) invitedUser(ctx context.Context, repo *Repository, email strin
 	if err := repo.SetPassword(ctx, user.ID, hashed); err != nil {
 		return User{}, err
 	}
-	if err := repo.UpdateProfile(ctx, user.ID, name, user.Phone); err != nil {
+	if err := repo.UpdateProfile(ctx, user.ID, name, user.Phone, user.Language); err != nil {
 		return User{}, err
 	}
 	user.FullName, user.HashedPassword = name, &hashed

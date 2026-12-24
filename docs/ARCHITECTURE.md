@@ -27,6 +27,7 @@ Esta estructura de directorios es mandatoria. Todo el código de la aplicación 
     │   ├── core/                 # NÚCLEO TRANSVERSAL (Infraestructura Global)
     │   │   ├── apperr/           # Errores base del sistema
     │   │   ├── config/           # Configuración desde variables de entorno
+    │   │   ├── i18n/             # Idiomas: traduce al salir los textos que escribe el servidor
     │   │   ├── database/         # Pool de conexiones y transacciones con search_path
     │   │   ├── logging/          # Configuración del logger (slog)
     │   │   ├── migrate/          # Motor de migraciones shared/tenant
@@ -107,6 +108,24 @@ El ciclo de vida de una solicitud HTTP debe ser siempre unidireccional y predeci
 6. **Persistencia (Repo):** El Repository ejecuta la operación en la base de datos y retorna la entidad resultante al Service.
 7. **Transformación Final:** El Service confirma la transacción y retorna la entidad en un formato útil para la capa de negocio.
 8. **Salida:** El Endpoint convierte la entidad al Schema de respuesta y emite el código de estado HTTP adecuado; los errores de dominio se traducen con `api.HTTPError`.
+
+## Idiomas (2026-12-23)
+El código y la base de datos siguen en español; **se traduce al salir**. Así un mismo aviso se lee en el idioma de cada persona y lo ya guardado también se traduce. Todo vive en `internal/core/i18n`; hoy hay español e inglés.
+
+**Qué idioma se usa**
+* **Respuestas HTTP:** la cabecera `Accept-Language` (`es` por defecto, `en`). `i18n.Middleware` la deja en el contexto y `api.Translate`, un transformador de huma, traduce los errores y los campos marcados.
+* **Push, WebSocket y correos:** el idioma de la cuenta (`shared.users.language`, migración `shared/0008_user_language`; `NULL` = no ha elegido, español). El correo de una cuenta que no eligió usa el idioma de la página desde la que se pidió (`jobs.Email.Language`).
+* **Excel de nómina:** el idioma de quien lo descarga. Las boletas y facturas en PDF, los correos al huésped y todo lo que escriben las personas no se traducen.
+
+**Cómo agregar un texto**
+1. Escribe la frase en español en el código, como siempre (`apperr.New`, `Notice`, `Raise`…).
+2. Agrega su traducción en `en.go`, con la frase como clave. Los huecos: `{}` cualquier texto, `{n}` un número, `{d}` una fecha. En la traducción van en el mismo orden, o numerados (`{1}`, `{2}`) si cambia.
+3. Si el texto sale en un campo de la respuesta, marca el campo: `i18n:"text"` cuando siempre lo escribe el servidor; `i18n:"auto"` cuando a veces lo escribe una persona. En estos solo se traduce la lista corta `enAuto`, para no tocar lo que alguien escribió.
+4. Si ese campo se puede editar, al guardar pásalo por `i18n.Keep`: quien edita en inglés otra cosa del formulario no reemplaza el texto original.
+
+`TestEveryMessageIsTranslated` lee el código y falla si a un mensaje le falta su traducción. Un correo nuevo lleva su plantilla en `mail/templates/` y en `mail/templates/en/`.
+
+---
 
 ## Autorización (fase01.md §3.6)
 

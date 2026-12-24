@@ -430,7 +430,7 @@ func (s *Service) Me(ctx context.Context, p Principal) (MeResponse, error) {
 	}
 	out := MeResponse{
 		User: MeUser{
-			ID: p.User.ID, Email: p.User.Email, FullName: p.User.FullName, Phone: p.User.Phone,
+			ID: p.User.ID, Email: p.User.Email, FullName: p.User.FullName, Phone: p.User.Phone, Language: p.User.Language,
 			TOTPEnabled: p.User.TOTPEnabled, IsPlatformAdmin: p.User.IsPlatformAdmin,
 		},
 		Permissions: make([]authz.Permission, 0, len(p.Permissions)),

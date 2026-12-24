@@ -67,7 +67,7 @@ type ChatParticipant struct {
 	Type           string    `db:"type" json:"type" enum:"user,guest"`
 	ID             uuid.UUID `db:"id" json:"id" format:"uuid"`
 	Name           string    `db:"name" json:"name"`
-	Role           *string   `db:"role" json:"role" nullable:"true"`
+	Role           *string   `db:"role" json:"role" i18n:"text" nullable:"true"`
 	PhotoURL       *string   `db:"photo_url" json:"photo_url" nullable:"true"`
 }
 
@@ -81,7 +81,7 @@ type ChatReservation struct {
 	CheckInDate  string    `db:"check_in_date" json:"check_in_date" format:"date"`
 	CheckOutDate string    `db:"check_out_date" json:"check_out_date" format:"date"`
 	Status       string    `db:"status" json:"status"`
-	GuestName    string    `db:"guest_name" json:"guest_name"`
+	GuestName    string    `db:"guest_name" json:"guest_name" i18n:"auto"`
 	GuestsCount  int       `db:"guests_count" json:"guests_count"`
 }
 
@@ -102,7 +102,7 @@ type ChatMessage struct {
 type Conversation struct {
 	ID            uuid.UUID         `json:"id" format:"uuid"`
 	Kind          string            `json:"kind" enum:"internal,guest"`
-	Title         string            `json:"title"`
+	Title         string            `json:"title" i18n:"text"`
 	Reservation   *ChatReservation  `json:"reservation" doc:"Solo en las de huesped."`
 	Participants  []ChatParticipant `json:"participants"`
 	LastMessage   *ChatMessage      `json:"last_message"`
@@ -155,7 +155,7 @@ type ConversationMute struct {
 type ChatPerson struct {
 	ID   uuid.UUID `db:"id" json:"id" format:"uuid"`
 	Name string    `db:"name" json:"name"`
-	Role *string   `db:"role" json:"role" nullable:"true"`
+	Role *string   `db:"role" json:"role" i18n:"text" nullable:"true"`
 }
 
 // GuestChat es GET /guest/chat: la conversacion del huesped con la empresa.

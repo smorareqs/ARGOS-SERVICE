@@ -24,7 +24,7 @@ type SubscriptionRead struct {
 	Currency           string       `json:"currency"`
 	Limits             Limits       `json:"limits"`
 	Status             string       `json:"status" enum:"trialing,active,past_due,suspended,cancelled"`
-	StatusLabel        string       `json:"status_label"`
+	StatusLabel        string       `json:"status_label" i18n:"text"`
 	ReadOnly           bool         `json:"read_only" doc:"true: la empresa solo puede leer (402 en escrituras)."`
 	CurrentPeriodStart time.Time    `json:"current_period_start"`
 	CurrentPeriodEnd   time.Time    `json:"current_period_end"`
@@ -32,7 +32,7 @@ type SubscriptionRead struct {
 	GraceDays          int          `json:"grace_days"`
 	CancelAtPeriodEnd  bool         `json:"cancel_at_period_end"`
 	Provider           string       `json:"provider"`
-	PaymentMethod      *string      `json:"payment_method" nullable:"true" doc:"Lo que dice la pasarela (\"Visa terminada en 4242\")."`
+	PaymentMethod      *string      `json:"payment_method" i18n:"text" nullable:"true" doc:"Lo que dice la pasarela (\"Visa terminada en 4242\")."`
 	StatusChangedAt    time.Time    `json:"status_changed_at"`
 	OpenInvoice        *InvoiceRead `json:"open_invoice,omitempty" doc:"La factura pendiente más antigua (no viene si no hay)."`
 	SuspendsAt         *time.Time   `json:"suspends_at" nullable:"true" doc:"Cuándo pasa a solo lectura si no se paga."`
@@ -59,7 +59,7 @@ type InvoiceRead struct {
 	ID          uuid.UUID  `json:"id" format:"uuid"`
 	TenantID    uuid.UUID  `json:"tenant_id" format:"uuid"`
 	Number      string     `json:"number"`
-	Description string     `json:"description"`
+	Description string     `json:"description" i18n:"text"`
 	PlanName    string     `json:"plan_name"`
 	PeriodStart time.Time  `json:"period_start"`
 	PeriodEnd   time.Time  `json:"period_end"`
@@ -70,7 +70,7 @@ type InvoiceRead struct {
 	Status      string     `json:"status" enum:"draft,open,paid,void,uncollectible"`
 	DueAt       time.Time  `json:"due_at"`
 	PaidAt      *time.Time `json:"paid_at" nullable:"true"`
-	LastError   *string    `json:"last_error" nullable:"true" doc:"Motivo del último cobro fallido."`
+	LastError   *string    `json:"last_error" i18n:"text" nullable:"true" doc:"Motivo del último cobro fallido."`
 	CreatedAt   time.Time  `json:"created_at"`
 }
 

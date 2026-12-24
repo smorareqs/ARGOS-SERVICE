@@ -115,7 +115,7 @@ type GuestReservation struct {
 	Nights          int       `json:"nights"`
 	Adults          int       `json:"adults"`
 	Children        int       `json:"children"`
-	GuestName       string    `json:"guest_name"`
+	GuestName       string    `json:"guest_name" i18n:"auto"`
 	Instructions    string    `json:"instructions" doc:"Lo que publica la empresa en Configuracion."`
 	ContactName     string    `json:"contact_name"`
 	ContactPhone    *string   `json:"contact_phone" nullable:"true"`

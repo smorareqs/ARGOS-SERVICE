@@ -76,7 +76,7 @@ type AlertRead struct {
 	PropertyCode *string    `db:"property_code" json:"property_code" nullable:"true"`
 	PropertyName *string    `db:"property_name" json:"property_name" nullable:"true"`
 
-	Message            string     `db:"message" json:"message"`
+	Message            string     `db:"message" json:"message" i18n:"text"`
 	CreatedAt          time.Time  `db:"created_at" json:"created_at"`
 	UpdatedAt          time.Time  `db:"updated_at" json:"updated_at"`
 	AcknowledgedAt     *time.Time `db:"acknowledged_at" json:"acknowledged_at" nullable:"true"`

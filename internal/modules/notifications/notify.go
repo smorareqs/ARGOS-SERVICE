@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/smorareqs/argos-service/internal/core/database"
+	"github.com/smorareqs/argos-service/internal/core/i18n"
 	"github.com/smorareqs/argos-service/internal/core/jobs"
 	"github.com/smorareqs/argos-service/internal/core/paging"
 	"github.com/smorareqs/argos-service/internal/modules/authz"
@@ -59,6 +60,10 @@ func (s *Service) Notify(ctx context.Context, q database.Querier, tenantID uuid.
 		if people, tenantName, err = contacts(ctx, q, tenantID, recipients); err != nil {
 			return err
 		}
+	}
+	languages, err := languagesOf(ctx, q, recipients)
+	if err != nil {
+		return err
 	}
 	rawData, err := json.Marshal(data)
 	if err != nil {
@@ -108,9 +113,10 @@ func (s *Service) Notify(ctx context.Context, q database.Querier, tenantID uuid.
 				}
 			}
 		}
-		if err := realtime.Publish(ctx, q, tenantID, []uuid.UUID{user}, "notification", NotificationRead{
+		// En la base queda en espanol; cada quien lo recibe en su idioma.
+		if err := realtime.Publish(ctx, q, tenantID, []uuid.UUID{user}, "notification", i18n.Value(languages[user], NotificationRead{
 			ID: id, Type: n.Type, Title: n.Title, Body: n.Body, Data: data, CreatedAt: created,
-		}); err != nil {
+		})); err != nil {
 			return err
 		}
 	}
@@ -154,6 +160,25 @@ func preferencesFor(ctx context.Context, q database.Querier, typ string, users [
 			return nil, err
 		}
 		out[id] = [2]bool{push, email}
+	}
+	return out, rows.Err()
+}
+
+// languagesOf es el idioma de quienes eligieron uno distinto del de siempre.
+func languagesOf(ctx context.Context, q database.Querier, users []uuid.UUID) (map[uuid.UUID]i18n.Lang, error) {
+	rows, err := q.Query(ctx, `SELECT id, language FROM shared.users WHERE id = ANY($1) AND language <> $2`, users, i18n.Default)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[uuid.UUID]i18n.Lang{}
+	for rows.Next() {
+		var id uuid.UUID
+		var lang string
+		if err := rows.Scan(&id, &lang); err != nil {
+			return nil, err
+		}
+		out[id] = i18n.Lang(lang)
 	}
 	return out, rows.Err()
 }
@@ -414,7 +439,13 @@ func EnqueueUserPush(ctx context.Context, q database.Querier, tenantID uuid.UUID
 }
 
 func (s *Service) sendUserPush(ctx context.Context, m UserPush) error {
+	var lang i18n.Lang
 	tokens, err := database.InTxValue(ctx, s.db, func(q database.Querier) ([]string, error) {
+		languages, err := languagesOf(ctx, q, []uuid.UUID{m.UserID})
+		if err != nil {
+			return nil, err
+		}
+		lang = languages[m.UserID]
 		rows, err := q.Query(ctx, `SELECT fcm_token FROM shared.device_tokens WHERE user_id = $1 ORDER BY last_seen_at DESC LIMIT 10`, m.UserID)
 		if err != nil {
 			return nil, err
@@ -424,6 +455,8 @@ func (s *Service) sendUserPush(ctx context.Context, m UserPush) error {
 	if err != nil {
 		return err
 	}
+	// El titulo es quien escribe y el cuerpo su mensaje: solo cambia "Foto".
+	m.Body = i18n.Auto(lang, m.Body)
 	data := map[string]string{"type": m.Type}
 	for k, v := range m.Data {
 		data[k] = v
@@ -526,6 +559,11 @@ func (s *Service) sendPush(ctx context.Context, id uuid.UUID) error {
 		if err != nil {
 			return err
 		}
+		languages, err := languagesOf(ctx, q, []uuid.UUID{n.User})
+		if err != nil {
+			return err
+		}
+		n.Title, n.Body = i18n.Text(languages[n.User], n.Title), i18n.Text(languages[n.User], n.Body)
 		rows, err := q.Query(ctx, `SELECT fcm_token FROM shared.device_tokens WHERE user_id = $1 ORDER BY last_seen_at DESC LIMIT 10`, n.User)
 		if err != nil {
 			return err

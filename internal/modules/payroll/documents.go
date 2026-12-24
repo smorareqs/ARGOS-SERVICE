@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/smorareqs/argos-service/internal/core/database"
+	"github.com/smorareqs/argos-service/internal/core/i18n"
 	"github.com/smorareqs/argos-service/internal/core/pdf"
 	"github.com/smorareqs/argos-service/internal/core/xlsx"
 	"github.com/smorareqs/argos-service/internal/modules/authz"
@@ -94,6 +95,9 @@ func (s *Service) workbook(ctx context.Context, q database.Querier, d PeriodDeta
 	if err != nil {
 		return nil, err
 	}
+	// El Excel sale en el idioma de quien lo descarga; las boletas (PDF) son el
+	// comprobante de pago y van siempre en espanol.
+	tr := func(s string) string { return i18n.Text(i18n.From(ctx), s) }
 	m := func(h string) xlsx.Column { return xlsx.Column{Header: h, Width: 13, Kind: xlsx.Money} }
 	main := xlsx.Sheet{Name: "Nómina", Columns: []xlsx.Column{
 		{Header: "Código", Width: 10},
@@ -124,15 +128,15 @@ func (s *Service) workbook(ctx context.Context, q database.Querier, d PeriodDeta
 			yes = "Sí"
 		}
 		main.Rows = append(main.Rows, []any{
-			e.EmployeeCode, e.FullName, str(ex.Document), str(ex.IGSS), str(ex.NIT), e.Position, PayTypeLabel(e.PayType), e.PayRate,
-			yes, e.DaysWorked, e.HoursWorked, e.CleaningsCount, e.BaseAmount, e.OvertimeAmount, e.IncentivesAmount, e.OtherEarnings,
+			e.EmployeeCode, e.FullName, str(ex.Document), str(ex.IGSS), str(ex.NIT), e.Position, tr(PayTypeLabel(e.PayType)), e.PayRate,
+			tr(yes), e.DaysWorked, e.HoursWorked, e.CleaningsCount, e.BaseAmount, e.OvertimeAmount, e.IncentivesAmount, e.OtherEarnings,
 			e.IncentiveBonusAmount, e.Bonus14Amount, e.AguinaldoAmount, e.GrossAmount, e.IGSSEmployee, e.OtherDeductions,
 			e.NetAmount, patronal, str(e.Notes),
 		})
 	}
 	t := d.Totals
 	main.Totals = []any{
-		"Total", fmt.Sprintf("%d colaboradores", len(d.Entries)), nil, nil, nil, nil, nil, nil, nil, t.Days, t.Hours,
+		"Total", tr(fmt.Sprintf("%d colaboradores", len(d.Entries))), nil, nil, nil, nil, nil, nil, nil, t.Days, t.Hours,
 		t.Cleanings, t.Base, t.Overtime, t.Incentives, t.OtherEarnings, t.IncentiveBonus, t.Bonus14, t.Aguinaldo, t.Gross, t.IGSS,
 		t.OtherDeductions, t.Net, t.IGSSEmployer,
 	}
@@ -153,9 +157,15 @@ func (s *Service) workbook(ctx context.Context, q database.Querier, d PeriodDeta
 		if e.AttendanceSource == "schedule" {
 			src = "Horario semanal"
 		}
-		att.Rows = append(att.Rows, []any{e.EmployeeCode, e.FullName, src, e.DaysWorked, e.HoursWorked, e.CleaningsCount})
+		att.Rows = append(att.Rows, []any{e.EmployeeCode, e.FullName, tr(src), e.DaysWorked, e.HoursWorked, e.CleaningsCount})
 	}
 	sheets = append(sheets, att)
+	for i := range sheets {
+		sheets[i].Name = tr(sheets[i].Name)
+		for c := range sheets[i].Columns {
+			sheets[i].Columns[c].Header = tr(sheets[i].Columns[c].Header)
+		}
+	}
 	return xlsx.Workbook{Sheets: sheets}.Bytes()
 }
 

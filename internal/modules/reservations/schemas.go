@@ -13,7 +13,7 @@ import (
 // ChannelRead es un canal de venta con sus reglas (W-H6).
 type ChannelRead struct {
 	ID                   uuid.UUID `db:"id" json:"id" format:"uuid"`
-	Name                 string    `db:"name" json:"name"`
+	Name                 string    `db:"name" json:"name" i18n:"auto"`
 	Kind                 string    `db:"kind" json:"kind" enum:"direct,booking,airbnb,agency,other"`
 	RequiresDeposit      bool      `db:"requires_deposit" json:"requires_deposit"`
 	HasCheckin           bool      `db:"has_checkin" json:"has_checkin" doc:"Registro de huespedes y check-in/out formal."`
@@ -55,13 +55,13 @@ type FeedRead struct {
 	PropertyCode  string     `db:"property_code" json:"property_code"`
 	PropertyName  string     `db:"property_name" json:"property_name"`
 	ChannelID     uuid.UUID  `db:"channel_id" json:"channel_id" format:"uuid"`
-	ChannelName   string     `db:"channel_name" json:"channel_name"`
+	ChannelName   string     `db:"channel_name" json:"channel_name" i18n:"auto"`
 	ChannelKind   string     `db:"channel_kind" json:"channel_kind"`
 	URL           string     `db:"url" json:"url"`
 	IsActive      bool       `db:"is_active" json:"is_active"`
 	LastSyncedAt  *time.Time `db:"last_synced_at" json:"last_synced_at" nullable:"true" doc:"Ultimo intento."`
 	LastSuccessAt *time.Time `db:"last_success_at" json:"last_success_at" nullable:"true"`
-	LastError     *string    `db:"last_error" json:"last_error" nullable:"true" doc:"Vacio si el ultimo intento salio bien."`
+	LastError     *string    `db:"last_error" json:"last_error" i18n:"text" nullable:"true" doc:"Vacio si el ultimo intento salio bien."`
 	EventsCount   *int       `db:"events_count" json:"events_count" nullable:"true" doc:"Eventos que traia en la ultima lectura correcta."`
 	CreatedAt     time.Time  `db:"created_at" json:"created_at"`
 	UpdatedAt     time.Time  `db:"updated_at" json:"updated_at"`
@@ -85,14 +85,14 @@ type FeedUpdate struct {
 type SyncResult struct {
 	FeedID       uuid.UUID `json:"feed_id" format:"uuid"`
 	PropertyCode string    `json:"property_code"`
-	ChannelName  string    `json:"channel_name"`
+	ChannelName  string    `json:"channel_name" i18n:"auto"`
 	OK           bool      `json:"ok"`
-	Error        *string   `json:"error" nullable:"true"`
+	Error        *string   `json:"error" i18n:"text" nullable:"true"`
 	Events       int       `json:"events"`
 	Created      int       `json:"created"`
 	Updated      int       `json:"updated"`
 	Cancelled    int       `json:"cancelled" doc:"Desaparecieron del calendario."`
-	Conflicts    []string  `json:"conflicts" doc:"Eventos que se cruzan con otra reserva (no se importaron)."`
+	Conflicts    []string  `json:"conflicts" i18n:"text" doc:"Eventos que se cruzan con otra reserva (no se importaron)."`
 }
 
 // --- Huespedes -------------------------------------------------------------
@@ -191,7 +191,7 @@ type ReservationRead struct {
 	PropertyCode    string     `db:"property_code" json:"property_code"`
 	PropertyName    string     `db:"property_name" json:"property_name"`
 	ChannelID       uuid.UUID  `db:"channel_id" json:"channel_id" format:"uuid"`
-	ChannelName     string     `db:"channel_name" json:"channel_name"`
+	ChannelName     string     `db:"channel_name" json:"channel_name" i18n:"auto"`
 	ChannelKind     string     `db:"channel_kind" json:"channel_kind"`
 	RequiresDeposit bool       `db:"requires_deposit" json:"requires_deposit"`
 	HasCheckin      bool       `db:"has_checkin" json:"has_checkin"`
@@ -199,7 +199,7 @@ type ReservationRead struct {
 	ExternalRef     *string    `db:"external_ref" json:"external_ref" nullable:"true" doc:"UID del evento iCal o id del canal."`
 	ExternalSummary *string    `db:"external_summary" json:"external_summary" nullable:"true"`
 	PrimaryGuestID  *uuid.UUID `db:"primary_guest_id" json:"primary_guest_id" format:"uuid" nullable:"true"`
-	GuestName       *string    `db:"guest_name" json:"guest_name" nullable:"true"`
+	GuestName       *string    `db:"guest_name" json:"guest_name" i18n:"auto" nullable:"true"`
 	GuestEmail      *string    `db:"guest_email" json:"guest_email" nullable:"true" doc:"Solo con guests.read."`
 	GuestsCount     int        `db:"guests_count" json:"guests_count"`
 	GuestsPending   int        `db:"guests_pending" json:"guests_pending" doc:"Huespedes sin registro completo (documento y fotos)."`
@@ -220,7 +220,7 @@ type ReservationRead struct {
 	DepositStatus   string     `db:"deposit_status" json:"deposit_status" enum:"none,pending,received,returned,retained_partial,retained_full"`
 	Notes           *string    `db:"notes" json:"notes" nullable:"true"`
 	CancelledAt     *time.Time `db:"cancelled_at" json:"cancelled_at" nullable:"true"`
-	CancelReason    *string    `db:"cancel_reason" json:"cancel_reason" nullable:"true"`
+	CancelReason    *string    `db:"cancel_reason" json:"cancel_reason" i18n:"auto" nullable:"true"`
 	CreatedAt       time.Time  `db:"created_at" json:"created_at"`
 	UpdatedAt       time.Time  `db:"updated_at" json:"updated_at"`
 	ManualFields    []string   `db:"manual_fields" json:"-"`
@@ -242,7 +242,7 @@ type EventRead struct {
 	ActorUserID  *uuid.UUID     `db:"actor_user_id" json:"actor_user_id" format:"uuid" nullable:"true"`
 	ActorName    *string        `db:"actor_name" json:"actor_name" nullable:"true" doc:"Vacio = el sistema o el huesped."`
 	ActorGuestID *uuid.UUID     `db:"actor_guest_id" json:"actor_guest_id" format:"uuid" nullable:"true"`
-	Data         map[string]any `db:"data" json:"data"`
+	Data         map[string]any `db:"data" json:"data" i18n:"auto"`
 	CreatedAt    time.Time      `db:"created_at" json:"created_at"`
 }
 
