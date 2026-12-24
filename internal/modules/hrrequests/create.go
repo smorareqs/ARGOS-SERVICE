@@ -38,7 +38,7 @@ type RequestCreate struct {
 // (fase07.md §2; lo confirma RR. HH. del cliente).
 type LeaveReason struct {
 	Reason  string   `json:"reason" enum:"medical,igss,personal,bereavement,marriage,birth,court,study,other"`
-	Label   string   `json:"label"`
+	Label   string   `json:"label" i18n:"text"`
 	WithPay bool     `json:"with_pay" doc:"Con goce de salario por defecto."`
 	Days    *float64 `json:"days" nullable:"true" doc:"Dias que da la ley; null = el tiempo necesario o a criterio."`
 }

@@ -1,0 +1,8 @@
+{{define "preheader"}}{{.Guest}} requested {{.Property}}, {{.Range}}.{{end}}
+{{define "content"}}
+<h1 style="margin:0 0 12px;font-size:22px;line-height:30px;color:#003841;">A booking came in from your website</h1>
+<p style="margin:0 0 12px;font-size:15px;line-height:24px;">Hi {{.Name}}, <strong>{{.Guest}}</strong> requested <strong>{{.Property}}</strong>, {{.Range}} ({{.Nights}}).</p>
+<p style="margin:0 0 12px;font-size:15px;line-height:24px;">It's <strong>to be confirmed</strong>, with the code {{.Code}}. Review it and confirm it so the guest gets their email.</p>
+<p style="margin:0;font-size:14px;line-height:22px;">Open it in ARGOS: {{.Link}}</p>
+<p style="margin:16px 0 0;font-size:13px;line-height:20px;color:#7d7d72;">It came in with the API key “{{.KeyName}}”.</p>
+{{end}}

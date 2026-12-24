@@ -14,6 +14,7 @@ import (
 
 	"github.com/smorareqs/argos-service/internal/core/database"
 	"github.com/smorareqs/argos-service/internal/core/events"
+	"github.com/smorareqs/argos-service/internal/core/i18n"
 	"github.com/smorareqs/argos-service/internal/core/optional"
 	"github.com/smorareqs/argos-service/internal/core/paging"
 	"github.com/smorareqs/argos-service/internal/modules/audit"
@@ -217,6 +218,9 @@ func (s *Service) UpdateTicket(ctx context.Context, actor authz.Actor, id uuid.U
 		if err != nil {
 			return TicketDetail{}, err
 		}
+		l := i18n.From(ctx)
+		in.Title = i18n.Keep(cur.Title, i18n.Auto(l, cur.Title), in.Title)
+		in.Description = i18n.Keep(cur.Description, i18n.Auto(l, cur.Description), in.Description)
 		v, fields := mergeTicket(cur, in)
 		if slices.Contains(fields, "asset_id") {
 			if err := assetOfPlace(ctx, q, v.AssetID, cur.PropertyID, cur.BuildingID); err != nil {

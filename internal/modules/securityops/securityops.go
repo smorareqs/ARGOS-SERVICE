@@ -59,7 +59,7 @@ type AlarmRead struct {
 	PropertyID      uuid.UUID  `db:"property_id" json:"property_id" format:"uuid"`
 	PropertyCode    string     `db:"property_code" json:"property_code"`
 	PropertyName    string     `db:"property_name" json:"property_name"`
-	GuestName       string     `db:"guest_name" json:"guest_name"`
+	GuestName       string     `db:"guest_name" json:"guest_name" i18n:"auto"`
 	Kind            string     `db:"kind" json:"kind" enum:"checkout,checkin"`
 	Exact           bool       `db:"exact" json:"exact" doc:"true = la de la hora exacta; false = la previa."`
 	FireAt          time.Time  `db:"fire_at" json:"fire_at"`
@@ -86,7 +86,7 @@ type SecurityStay struct {
 	PropertyCode  string    `db:"property_code" json:"property_code"`
 	PropertyName  string    `db:"property_name" json:"property_name"`
 	Building      string    `db:"building" json:"building"`
-	GuestName     string    `db:"guest_name" json:"guest_name"`
+	GuestName     string    `db:"guest_name" json:"guest_name" i18n:"auto"`
 	Status        string    `db:"status" json:"status"`
 	CheckInDate   string    `db:"check_in_date" json:"check_in_date" format:"date"`
 	CheckOutDate  string    `db:"check_out_date" json:"check_out_date" format:"date"`
@@ -94,7 +94,7 @@ type SecurityStay struct {
 	CheckOutTime  string    `db:"check_out_time" json:"check_out_time"`
 	Adults        int       `db:"adults" json:"adults"`
 	Children      int       `db:"children" json:"children"`
-	ChannelName   string    `db:"channel_name" json:"channel_name"`
+	ChannelName   string    `db:"channel_name" json:"channel_name" i18n:"auto"`
 	Plates        []string  `db:"plates" json:"plates"`
 }
 

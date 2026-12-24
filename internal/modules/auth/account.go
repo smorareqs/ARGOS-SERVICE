@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/smorareqs/argos-service/internal/core/database"
+	"github.com/smorareqs/argos-service/internal/core/i18n"
 	"github.com/smorareqs/argos-service/internal/core/jobs"
 	"github.com/smorareqs/argos-service/internal/core/mail"
 	"github.com/smorareqs/argos-service/internal/core/security"
@@ -53,7 +54,7 @@ func (s *Service) ForgotPassword(ctx context.Context, email string) {
 		}
 		return jobs.EnqueueEmail(ctx, q, nil, jobs.Email{To: user.Email, Template: mail.TemplatePasswordReset, Data: map[string]any{
 			"Name": firstName(user.FullName), "Link": s.link("/restablecer", token), "Minutes": int(resetTTL.Minutes()),
-		}})
+		}, Language: string(i18n.From(ctx))})
 	})
 	if err != nil {
 		s.log.ErrorContext(ctx, "No se pudo preparar la recuperacion de contrasena", "email_domain", domainOf(email), "error", err)
@@ -141,7 +142,7 @@ func (s *Service) enqueuePasswordChanged(ctx context.Context, q database.Querier
 	return jobs.EnqueueEmail(ctx, q, nil, jobs.Email{To: user.Email, Template: mail.TemplatePasswordChanged, Data: map[string]any{
 		"Name": firstName(user.FullName), "When": dateTimeES(s.now(), defaultZone),
 		"Link": s.webBase + "/login?recuperar=1",
-	}})
+	}, Language: string(i18n.From(ctx))})
 }
 
 // --- Verificacion en dos pasos ----------------------------------------------
@@ -280,9 +281,9 @@ func (s *Service) RevokeOtherSessions(ctx context.Context, p Principal) error {
 
 // --- Perfil ----------------------------------------------------------------
 
-// UpdateProfile cambia nombre y telefono de la persona.
+// UpdateProfile cambia nombre, telefono e idioma de la persona.
 func (s *Service) UpdateProfile(ctx context.Context, p Principal, in ProfileUpdate) (MeUser, error) {
-	name, phone := p.User.FullName, p.User.Phone
+	name, phone, language := p.User.FullName, p.User.Phone, p.User.Language
 	if in.FullName != nil {
 		n, err := validateFullName(*in.FullName)
 		if err != nil {
@@ -300,15 +301,33 @@ func (s *Service) UpdateProfile(ctx context.Context, p Principal, in ProfileUpda
 			phone = &v
 		}
 	}
+	if in.Language != nil {
+		language = in.Language
+	}
 	if err := s.db.InTx(ctx, func(q database.Querier) error {
-		return NewRepository(q).UpdateProfile(ctx, p.User.ID, name, phone)
+		return NewRepository(q).UpdateProfile(ctx, p.User.ID, name, phone, language)
 	}); err != nil {
 		return MeUser{}, err
 	}
 	return MeUser{
-		ID: p.User.ID, Email: p.User.Email, FullName: name, Phone: phone,
+		ID: p.User.ID, Email: p.User.Email, FullName: name, Phone: phone, Language: language,
 		TOTPEnabled: p.User.TOTPEnabled, IsPlatformAdmin: p.User.IsPlatformAdmin,
 	}, nil
+}
+
+// EmailLanguage es el idioma en que se escribe un correo: el de la cuenta con
+// esa direccion o, si no hay cuenta o no ha elegido, fallback.
+func (s *Service) EmailLanguage(ctx context.Context, email, fallback string) (i18n.Lang, error) {
+	return database.InTxValue(ctx, s.db, func(q database.Querier) (i18n.Lang, error) {
+		user, err := NewRepository(q).GetByEmail(ctx, strings.TrimSpace(email))
+		if err != nil {
+			return i18n.Default, err
+		}
+		if user != nil && user.Language != nil {
+			return i18n.OrDefault(user.Language), nil
+		}
+		return i18n.OrDefault(&fallback), nil
+	})
 }
 
 // SetPlatformAdmin marca a la persona como administradora de ARGOS (seed).

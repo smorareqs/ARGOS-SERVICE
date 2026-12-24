@@ -18,6 +18,7 @@ import (
 	v1 "github.com/smorareqs/argos-service/internal/api/v1"
 	"github.com/smorareqs/argos-service/internal/app"
 	"github.com/smorareqs/argos-service/internal/core/config"
+	"github.com/smorareqs/argos-service/internal/core/i18n"
 	"github.com/smorareqs/argos-service/internal/core/ratelimit"
 	"github.com/smorareqs/argos-service/internal/core/reqctx"
 )
@@ -35,6 +36,7 @@ func New(cfg config.Config, log *slog.Logger, svc app.Services) http.Handler {
 	router.Use(middleware.Recoverer)
 	router.Use(corsHandler(cfg.CORSOrigins))
 	router.Use(api.WithClientIP(cfg.TrustProxy))
+	router.Use(i18n.Middleware)
 	// Limite por IP en acceso y rutas publicas (fase06.md §5).
 	router.Use(api.RateLimitIP(ratelimit.PerMinute(cfg.RateLimitAuth), v1.Prefix+"/auth/login", v1.Prefix+"/auth/password/", v1.Prefix+"/auth/select-tenant", v1.Prefix+"/auth/refresh"))
 	router.Use(api.RateLimitIP(ratelimit.PerMinute(cfg.RateLimitPublic), v1.Prefix+"/public/"))
@@ -53,10 +55,15 @@ func New(cfg config.Config, log *slog.Logger, svc app.Services) http.Handler {
 
 func humaConfig() huma.Config {
 	cfg := huma.DefaultConfig(title, version)
+	cfg.Info.Description = "API de ARGOS.\n\n**Idioma.** Los textos que escribe el servidor (el `detail` de los errores, los avisos, " +
+		"las alertas, los estados y los nombres de los roles del sistema) salen en el idioma de la cabecera `Accept-Language`: " +
+		"`es` (por defecto) o `en`. Los push, los correos y los avisos por WebSocket usan el idioma de la cuenta " +
+		"(`language` en `GET` y `PATCH /auth/me`). Lo que escriben las personas no se traduce."
 	// Sin el transformador por defecto que agrega `$schema` a cada respuesta:
 	// los cuerpos quedan exactamente como el contrato publicado.
 	cfg.CreateHooks = nil
 	cfg.SchemasPath = ""
+	cfg.Transformers = append(cfg.Transformers, api.Translate)
 	cfg.OpenAPIPath = v1.Prefix + "/openapi" // sirve openapi.json y openapi.yaml
 	cfg.DocsPath = "/docs"
 	cfg.DocsRenderer = huma.DocsRendererSwaggerUI

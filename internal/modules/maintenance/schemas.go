@@ -237,8 +237,8 @@ type TicketRead struct {
 	AssetCategory *string    `db:"asset_category" json:"asset_category" nullable:"true"`
 	PlanID        *uuid.UUID `db:"plan_id" json:"plan_id" format:"uuid" nullable:"true" doc:"Si nacio de un preventivo."`
 	PlanName      *string    `db:"plan_name" json:"plan_name" nullable:"true"`
-	Title         string     `db:"title" json:"title"`
-	Description   string     `db:"description" json:"description"`
+	Title         string     `db:"title" json:"title" i18n:"auto"`
+	Description   string     `db:"description" json:"description" i18n:"auto"`
 	Urgency       string     `db:"urgency" json:"urgency" enum:"low,medium,high,critical"`
 	Status        string     `db:"status" json:"status" enum:"open,assigned,in_progress,resolved,closed,rejected"`
 	ReporterID    *uuid.UUID `db:"reported_by_user_id" json:"reported_by_user_id" format:"uuid" nullable:"true"`
@@ -249,7 +249,7 @@ type TicketRead struct {
 	VendorName    *string    `db:"vendor_name" json:"vendor_name" nullable:"true"`
 	TaskID        *uuid.UUID `db:"task_id" json:"task_id" format:"uuid" nullable:"true" doc:"Tarea de mantenimiento generada al asignar a un colaborador."`
 	ScheduledFor  *string    `db:"scheduled_for" json:"scheduled_for" format:"date" nullable:"true" doc:"Dia en que va la persona o el proveedor (cronograma)."`
-	Resolution    *string    `db:"resolution" json:"resolution" nullable:"true"`
+	Resolution    *string    `db:"resolution" json:"resolution" i18n:"auto" nullable:"true"`
 	Cost          *float64   `db:"cost" json:"cost" nullable:"true" doc:"GTQ."`
 	PhotosCount   int        `db:"photos_count" json:"photos_count"`
 	ResolvedAt    *time.Time `db:"resolved_at" json:"resolved_at" nullable:"true"`
@@ -264,7 +264,7 @@ type TicketEventRead struct {
 	Type      string         `db:"type" json:"type" enum:"created,updated,assigned,scheduled,started,resolved,closed,rejected,reopened"`
 	ActorID   *uuid.UUID     `db:"actor_user_id" json:"actor_user_id" format:"uuid" nullable:"true"`
 	ActorName *string        `db:"actor_name" json:"actor_name" nullable:"true" doc:"Vacio = el sistema."`
-	Data      map[string]any `db:"data" json:"data" doc:"Segun el tipo: assignee_name, vendor_name, scheduled_for, note, reason, resolution, cost, fields."`
+	Data      map[string]any `db:"data" json:"data" i18n:"auto" doc:"Segun el tipo: assignee_name, vendor_name, scheduled_for, note, reason, resolution, cost, fields."`
 	CreatedAt time.Time      `db:"created_at" json:"created_at"`
 }
 
@@ -346,7 +346,7 @@ type TicketFilter struct {
 type Assignable struct {
 	UserID      uuid.UUID `db:"user_id" json:"user_id" format:"uuid"`
 	FullName    string    `db:"full_name" json:"full_name"`
-	RoleName    string    `db:"role_name" json:"role_name"`
+	RoleName    string    `db:"role_name" json:"role_name" i18n:"text"`
 	OpenTickets int       `db:"open_tickets" json:"open_tickets" doc:"Asignadas y en curso: ayuda a repartir."`
 }
 

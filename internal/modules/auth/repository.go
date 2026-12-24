@@ -10,7 +10,7 @@ import (
 	"github.com/smorareqs/argos-service/internal/core/database"
 )
 
-const selectUser = `SELECT id, email, hashed_password, full_name, phone, is_active, is_platform_admin,
+const selectUser = `SELECT id, email, hashed_password, full_name, phone, language, is_active, is_platform_admin,
        totp_enabled, password_changed_at, last_login_at, created_at, updated_at
 FROM shared.users`
 
@@ -44,7 +44,7 @@ func (r *Repository) Add(ctx context.Context, u User) (User, error) {
 		INSERT INTO shared.users (email, hashed_password, full_name, phone, is_active, is_platform_admin,
 		                          password_changed_at)
 		VALUES ($1, $2, $3, $4, $5, $6, now())
-		RETURNING id, email, hashed_password, full_name, phone, is_active, is_platform_admin,
+		RETURNING id, email, hashed_password, full_name, phone, language, is_active, is_platform_admin,
 		          totp_enabled, password_changed_at, last_login_at, created_at, updated_at`,
 		u.Email, u.HashedPassword, u.FullName, u.Phone, u.IsActive, u.IsPlatformAdmin,
 	)

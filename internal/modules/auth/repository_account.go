@@ -27,10 +27,10 @@ func (r *Repository) SetTOTP(ctx context.Context, id uuid.UUID, secret *string, 
 	return err
 }
 
-// UpdateProfile cambia nombre y telefono.
-func (r *Repository) UpdateProfile(ctx context.Context, id uuid.UUID, fullName string, phone *string) error {
+// UpdateProfile cambia nombre, telefono e idioma.
+func (r *Repository) UpdateProfile(ctx context.Context, id uuid.UUID, fullName string, phone, language *string) error {
 	_, err := r.q.Exec(ctx, `
-		UPDATE shared.users SET full_name = $2, phone = $3, updated_at = now() WHERE id = $1`, id, fullName, phone)
+		UPDATE shared.users SET full_name = $2, phone = $3, language = $4, updated_at = now() WHERE id = $1`, id, fullName, phone, language)
 	return err
 }
 

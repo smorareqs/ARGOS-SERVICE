@@ -1,0 +1,6 @@
+{{define "subject"}}You have a disciplinary action to read · {{.TenantName}}{{end}}
+{{define "text"}}Hi {{.Name}}, {{.TenantName}} recorded {{.TypeLabel}} dated {{.Date}}.{{if .Suspension}} Suspended from {{.SuspensionFrom}} to {{.SuspensionTo}}.{{end}}
+
+Go to the ARGOS app, in My history, to read the details and acknowledge it. You can leave a note with your side of the story.
+
+This doesn't change your salary. If you have questions, talk to human resources at {{.TenantName}}.{{end}}

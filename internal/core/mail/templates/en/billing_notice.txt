@@ -1,0 +1,8 @@
+{{define "subject"}}{{.Title}} · {{.TenantName}}{{end}}
+{{define "text"}}Hi {{.Name}}, {{.Summary}}
+{{range .Lines}}
+{{.}}{{end}}
+
+Check {{.TenantName}}'s plan and invoices in ARGOS, in Settings › Billing: {{.Link}}
+
+You get this email because you manage {{.TenantName}}'s billing.{{end}}

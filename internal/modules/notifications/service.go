@@ -107,8 +107,8 @@ type Notice struct {
 type NotificationRead struct {
 	ID        uuid.UUID      `db:"id" json:"id" format:"uuid"`
 	Type      string         `db:"type" json:"type"`
-	Title     string         `db:"title" json:"title"`
-	Body      string         `db:"body" json:"body"`
+	Title     string         `db:"title" json:"title" i18n:"text"`
+	Body      string         `db:"body" json:"body" i18n:"text"`
 	Data      map[string]any `db:"data" json:"data" doc:"route (web), app_route (app) y los ids del recurso."`
 	ReadAt    *time.Time     `db:"read_at" json:"read_at" nullable:"true"`
 	CreatedAt time.Time      `db:"created_at" json:"created_at"`
@@ -124,7 +124,7 @@ type NotificationPage struct {
 // Preference es lo que el usuario eligio para un tipo.
 type Preference struct {
 	Type     string `json:"type"`
-	Label    string `json:"label"`
+	Label    string `json:"label" i18n:"text"`
 	Push     bool   `json:"push"`
 	Email    bool   `json:"email"`
 	Critical bool   `json:"critical" doc:"No se puede apagar."`

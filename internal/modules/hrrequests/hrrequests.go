@@ -87,7 +87,7 @@ type EmployeeRequest struct {
 	PeerDate        *string    `db:"peer_date" json:"peer_date" format:"date" nullable:"true" doc:"Dia del compañero que el colaborador toma."`
 	PeerRespondedAt *time.Time `db:"peer_responded_at" json:"peer_responded_at" nullable:"true"`
 	Note            *string    `db:"note" json:"note" nullable:"true"`
-	DecisionNote    *string    `db:"decision_note" json:"decision_note" nullable:"true"`
+	DecisionNote    *string    `db:"decision_note" json:"decision_note" i18n:"auto" nullable:"true"`
 	DecidedByName   *string    `db:"decided_by_name" json:"decided_by_name" nullable:"true"`
 	DecidedAt       *time.Time `db:"decided_at" json:"decided_at" nullable:"true"`
 	FileURL         *string    `db:"-" json:"file_url" nullable:"true" doc:"Constancia, URL firmada (15 min)."`

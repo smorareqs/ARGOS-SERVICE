@@ -15,15 +15,20 @@ import (
 	"fmt"
 	htmltemplate "html/template"
 	"io/fs"
+	"path"
 	"strings"
 	texttemplate "text/template"
+
+	"github.com/smorareqs/argos-service/internal/core/i18n"
 )
 
-//go:embed templates/*
+//go:embed templates
 var templatesFS embed.FS
 
 // Plantillas disponibles. Cada una tiene templates/<nombre>.html (cuerpo HTML,
-// dentro de layout.html) y templates/<nombre>.txt (asunto y texto plano).
+// dentro de layout.html) y templates/<nombre>.txt (asunto y texto plano), en
+// espanol. Las traducidas estan en templates/<idioma>/ con el mismo nombre; las
+// de los huespedes van solo en espanol.
 const (
 	TemplateInvitation      = "invitation"
 	TemplatePasswordReset   = "password_reset"
@@ -63,47 +68,101 @@ type Sender interface {
 type Service struct {
 	sender Sender
 	from   string
-	html   map[string]*htmltemplate.Template
-	text   map[string]*texttemplate.Template
+	// Por idioma y nombre de plantilla.
+	templates map[i18n.Lang]map[string]templatePair
+}
+
+type templatePair struct {
+	html *htmltemplate.Template
+	text *texttemplate.Template
+}
+
+// serverText son los datos de las plantillas que escribe el servidor en
+// espanol (los demas son nombres, enlaces o mensajes de las personas).
+var serverText = map[string]bool{
+	"Title": true, "Body": true, "Summary": true, "Lines": true, "RoleName": true, "InviterName": true,
+	"ExpiresOn": true, "When": true, "Date": true, "Period": true, "Range": true, "Nights": true,
+	"TypeLabel": true, "SuspensionFrom": true, "SuspensionTo": true,
 }
 
 // NewService carga las plantillas embebidas.
 func NewService(sender Sender, from string) (*Service, error) {
-	s := &Service{sender: sender, from: from, html: map[string]*htmltemplate.Template{}, text: map[string]*texttemplate.Template{}}
-	names, err := fs.Glob(templatesFS, "templates/*.txt")
-	if err != nil {
-		return nil, err
-	}
-	for _, path := range names {
-		name := strings.TrimSuffix(strings.TrimPrefix(path, "templates/"), ".txt")
-		txt, err := texttemplate.ParseFS(templatesFS, path)
+	s := &Service{sender: sender, from: from, templates: map[i18n.Lang]map[string]templatePair{}}
+	for lang, dir := range map[i18n.Lang]string{i18n.Spanish: "templates", i18n.English: "templates/en"} {
+		set, err := loadTemplates(dir)
 		if err != nil {
-			return nil, fmt.Errorf("plantilla %s: %w", path, err)
+			return nil, err
 		}
-		html, err := htmltemplate.New(name).Funcs(htmltemplate.FuncMap{"dict": dict}).
-			ParseFS(templatesFS, "templates/layout.html", "templates/"+name+".html")
-		if err != nil {
-			return nil, fmt.Errorf("plantilla %s.html: %w", name, err)
-		}
-		s.text[name], s.html[name] = txt, html
+		s.templates[lang] = set
 	}
 	return s, nil
 }
 
-// Render arma el mensaje de la plantilla con data.
-func (s *Service) Render(to, template string, data any) (Message, error) {
-	txt, ok := s.text[template]
+func loadTemplates(dir string) (map[string]templatePair, error) {
+	names, err := fs.Glob(templatesFS, dir+"/*.txt")
+	if err != nil {
+		return nil, err
+	}
+	set := map[string]templatePair{}
+	for _, file := range names {
+		name := strings.TrimSuffix(path.Base(file), ".txt")
+		txt, err := texttemplate.ParseFS(templatesFS, file)
+		if err != nil {
+			return nil, fmt.Errorf("plantilla %s: %w", file, err)
+		}
+		html, err := htmltemplate.New(name).Funcs(htmltemplate.FuncMap{"dict": dict}).
+			ParseFS(templatesFS, dir+"/layout.html", dir+"/"+name+".html")
+		if err != nil {
+			return nil, fmt.Errorf("plantilla %s/%s.html: %w", dir, name, err)
+		}
+		set[name] = templatePair{html: html, text: txt}
+	}
+	return set, nil
+}
+
+// localize devuelve data con los textos del servidor en el idioma l.
+func localize(l i18n.Lang, data map[string]any) map[string]any {
+	out := make(map[string]any, len(data))
+	for k, v := range data {
+		if serverText[k] {
+			switch t := v.(type) {
+			case string:
+				v = i18n.Text(l, t)
+			case []any: // []string despues de pasar por la cola (JSON)
+				lines := make([]any, len(t))
+				for i, line := range t {
+					if s, ok := line.(string); ok {
+						line = i18n.Text(l, s)
+					}
+					lines[i] = line
+				}
+				v = lines
+			}
+		}
+		out[k] = v
+	}
+	return out
+}
+
+// Render arma el mensaje de la plantilla con data en el idioma l. Una plantilla
+// sin traduccion (las del huesped) sale entera en espanol.
+func (s *Service) Render(l i18n.Lang, to, template string, data map[string]any) (Message, error) {
+	pair, ok := s.templates[l][template]
 	if !ok {
-		return Message{}, fmt.Errorf("%w: %s", ErrUnknownTemplate, template)
+		l = i18n.Default
+		if pair, ok = s.templates[l][template]; !ok {
+			return Message{}, fmt.Errorf("%w: %s", ErrUnknownTemplate, template)
+		}
 	}
+	data = localize(l, data)
 	var subject, text, html bytes.Buffer
-	if err := txt.ExecuteTemplate(&subject, "subject", data); err != nil {
+	if err := pair.text.ExecuteTemplate(&subject, "subject", data); err != nil {
 		return Message{}, err
 	}
-	if err := txt.ExecuteTemplate(&text, "text", data); err != nil {
+	if err := pair.text.ExecuteTemplate(&text, "text", data); err != nil {
 		return Message{}, err
 	}
-	if err := s.html[template].ExecuteTemplate(&html, "layout", data); err != nil {
+	if err := pair.html.ExecuteTemplate(&html, "layout", data); err != nil {
 		return Message{}, err
 	}
 	return Message{
@@ -130,8 +189,8 @@ func dict(pairs ...any) (map[string]any, error) {
 }
 
 // Send renderiza y entrega el correo.
-func (s *Service) Send(ctx context.Context, to, template string, data any) error {
-	m, err := s.Render(to, template, data)
+func (s *Service) Send(ctx context.Context, l i18n.Lang, to, template string, data map[string]any) error {
+	m, err := s.Render(l, to, template, data)
 	if err != nil {
 		return err
 	}

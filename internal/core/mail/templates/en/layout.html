@@ -1,0 +1,31 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>ARGOS</title>
+</head>
+<body style="margin:0;padding:0;background:#f4f1ea;font-family:'Plus Jakarta Sans',Segoe UI,Helvetica,Arial,sans-serif;color:#3d3d36;">
+<span style="display:none;max-height:0;overflow:hidden;opacity:0;">{{block "preheader" .}}{{end}}</span>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f1ea;">
+  <tr><td align="center" style="padding:32px 16px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
+      <tr><td style="padding:0 4px 20px;">
+        <span style="font-size:20px;font-weight:800;letter-spacing:3px;color:#003841;">ARGOS</span>
+      </td></tr>
+      <tr><td style="background:#ffffff;border:1px solid #e7e1d4;border-radius:12px;padding:32px 32px 28px;">
+        {{template "content" .}}
+      </td></tr>
+      <tr><td style="padding:20px 4px 0;font-size:12px;line-height:18px;color:#7d7d72;">
+        This email was sent by ARGOS, your company's operations platform. If you weren't expecting it, you can ignore it.
+      </td></tr>
+    </table>
+  </td></tr>
+</table>
+</body>
+</html>{{end}}
+{{define "button"}}<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 8px;"><tr><td style="background:#003841;border-radius:8px;">
+<a href="{{.Link}}" style="display:inline-block;padding:13px 22px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;">{{.Label}}</a>
+</td></tr></table>
+<p style="margin:12px 0 0;font-size:12px;line-height:18px;color:#7d7d72;">If the button doesn't work, copy this link into your browser:<br><span style="color:#003841;word-break:break-all;">{{.Link}}</span></p>{{end}}

@@ -63,6 +63,7 @@ type ProfileUpdate struct {
 	_        struct{} `additionalProperties:"true"`
 	FullName *string  `json:"full_name,omitempty" maxLength:"255"`
 	Phone    *string  `json:"phone,omitempty" maxLength:"32" doc:"Cadena vacia para quitarlo."`
+	Language *string  `json:"language,omitempty" enum:"es,en" doc:"Idioma de la web, la app, los avisos y los correos."`
 }
 
 // InvitationCreate es el cuerpo de POST /tenants/{id}/invitations.
@@ -79,7 +80,7 @@ type InvitationRead struct {
 	ID          uuid.UUID     `json:"id" format:"uuid"`
 	Email       string        `json:"email"`
 	RoleKey     authz.RoleKey `json:"role_key"`
-	RoleName    string        `json:"role_name"`
+	RoleName    string        `json:"role_name" i18n:"text"`
 	PropertyIDs []string      `json:"property_ids"`
 	InvitedBy   string        `json:"invited_by" doc:"Nombre de quien invito."`
 	Status      string        `json:"status" enum:"pending,accepted,expired,revoked"`
@@ -92,7 +93,7 @@ type InvitationRead struct {
 type InvitationPreview struct {
 	TenantName    string    `json:"tenant_name"`
 	TenantLogoURL *string   `json:"tenant_logo_url" nullable:"true"`
-	RoleName      string    `json:"role_name"`
+	RoleName      string    `json:"role_name" i18n:"text"`
 	Email         string    `json:"email"`
 	InviterName   *string   `json:"inviter_name" nullable:"true"`
 	UserExists    bool      `json:"user_exists" doc:"true si ya tiene cuenta: entra con su contrasena actual."`

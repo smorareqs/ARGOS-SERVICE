@@ -20,6 +20,7 @@ type User struct {
 	HashedPassword    *string    `db:"hashed_password"` // nil: invitado sin contrasena
 	FullName          string     `db:"full_name"`
 	Phone             *string    `db:"phone"`
+	Language          *string    `db:"language"` // nil: no ha elegido
 	IsActive          bool       `db:"is_active"`
 	IsPlatformAdmin   bool       `db:"is_platform_admin"`
 	TOTPEnabled       bool       `db:"totp_enabled"`

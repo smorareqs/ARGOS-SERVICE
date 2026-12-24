@@ -1,0 +1,8 @@
+{{define "subject"}}Your payslip for {{.Period}} is ready{{end}}
+{{define "text"}}Hi {{.Name}}, {{.TenantName}} closed the payroll for {{.Period}} ({{.Range}}).
+
+Net to receive: {{.Net}}.
+
+You can see and download the full payslip in the ARGOS app, in My payslips.
+
+If something doesn't add up, talk to human resources at {{.TenantName}}.{{end}}

@@ -37,7 +37,7 @@ internal/
 ├── server/         # Composición HTTP: router, CORS, logs, OpenAPI y /docs
 ├── app/            # Construcción de servicios (inyección de dependencias)
 ├── api/            # Capa de interfaz (HTTP): middlewares, errores, endpoints v1
-├── core/           # Núcleo transversal: config, database, migrate, security, storage, mail, jobs, events, ical, xlsx, pdf, ratelimit, paging, optional
+├── core/           # Núcleo transversal: config, database, migrate, security, storage, mail, jobs, events, ical, xlsx, pdf, i18n, ratelimit, paging, optional
 ├── modules/        # Dominio y negocio
 │   ├── tenants/    # model, schemas, repository, service, errors
 │   ├── auth/       # usuarios, sesiones, 2FA, invitaciones
@@ -144,6 +144,12 @@ go run ./cmd/argos migrate up
 # Arranca la API:
 go run ./cmd/argos serve
 ```
+
+### Idiomas
+
+La API responde en español o en inglés según `Accept-Language`; los push y los correos usan el idioma
+de la cuenta. Cada mensaje nuevo necesita su traducción en `internal/core/i18n/en.go`, y una prueba lo
+exige. Las reglas están en [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ### Migraciones
 

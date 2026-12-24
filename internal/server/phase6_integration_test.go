@@ -468,6 +468,10 @@ func TestRateLimitAndReadiness(t *testing.T) {
 	if res.status != http.StatusTooManyRequests || res.header.Get("Retry-After") == "" {
 		t.Fatalf("límite por IP: %d %v", res.status, res.body)
 	}
+	e.lang = "en"
+	if res = e.login("otra@argos.gt", "x"); res.body["detail"] != "Too many requests in a row. Wait a moment and try again." {
+		t.Errorf("límite en inglés: %v", res.body)
+	}
 	ready := e.do(http.MethodGet, "/api/v1/health/ready", "", nil)
 	expect(t, ready, http.StatusOK)
 	if ready.body["status"] != "ready" || ready.body["migrations"] != "up_to_date" || ready.body["storage"] != "memory" {
