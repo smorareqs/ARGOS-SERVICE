@@ -1,0 +1,9 @@
+{{define "subject"}}{{.InviterName}} vous invite à rejoindre {{.TenantName}} sur ARGOS{{end}}
+{{define "text"}}{{.InviterName}} vous invite à rejoindre {{.TenantName}} sur ARGOS avec le rôle {{.RoleName}}.
+{{if .Message}}
+« {{.Message}} »
+{{end}}
+Acceptez l'invitation pour entrer dans l'entreprise (elle expire le {{.ExpiresOn}}) :
+{{.Link}}
+
+Si vous n'attendiez pas cette invitation, ignorez cet e-mail.{{end}}

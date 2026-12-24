@@ -10,7 +10,9 @@ import (
 // dictionary son las frases de un idioma: las exactas y las que llevan huecos.
 type dictionary struct {
 	all, auto phrases
-	dates     func(string) string
+	dates     calendar
+	// join une un trozo con el siguiente; nil = uno tras otro.
+	join func(before, next string) string
 }
 
 // phrases es un grupo de frases.
@@ -39,14 +41,17 @@ const dateRe = `\d{1,2}(?:–\d{1,2})? [a-z]{3}(?: \d{4})?|\d{1,2} de [a-z]+ de 
 
 var holeRe = regexp.MustCompile(`\{(\w?)\}`)
 
-func newDictionary(all, auto map[string]string, dates func(string) string) *dictionary {
+func newDictionary(all, auto map[string]string, dates calendar, join func(before, next string) string) *dictionary {
 	merged := make(map[string]string, len(all)+len(auto))
 	for _, m := range []map[string]string{all, auto} {
 		for k, v := range m {
 			merged[k] = v
 		}
 	}
-	return &dictionary{all: newPhrases(merged), auto: newPhrases(auto), dates: dates}
+	if join == nil {
+		join = func(before, next string) string { return before + next }
+	}
+	return &dictionary{all: newPhrases(merged), auto: newPhrases(auto), dates: dates, join: join}
 }
 
 func newPhrases(m map[string]string) phrases {
@@ -126,15 +131,15 @@ func (p phrases) lookup(d *dictionary, s string) (string, bool) {
 		if m == nil {
 			continue
 		}
-		var out strings.Builder
+		out := ""
 		for _, piece := range pt.out {
-			if piece.hole == 0 {
-				out.WriteString(piece.text)
-				continue
+			next := piece.text
+			if piece.hole != 0 {
+				next = d.text(m[piece.hole])
 			}
-			out.WriteString(d.text(m[piece.hole]))
+			out = d.join(out, next)
 		}
-		return out.String(), true
+		return out, true
 	}
 	return "", false
 }
@@ -155,63 +160,113 @@ func (d *dictionary) text(s string) string {
 		for i := range parts {
 			t, ok := d.all.exact[parts[i]]
 			if !ok {
-				return d.dates(s)
+				return d.dates.translate(s)
 			}
 			parts[i] = t
 		}
 		return strings.Join(parts, ", ")
 	}
-	return d.dates(s)
+	return d.dates.translate(s)
 }
 
 var (
-	longMonths  = []string{"enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"}
-	englishLong = []string{"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"}
+	longMonths = []string{"enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"}
+
+	englishDates = calendar{
+		long:  []string{"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"},
+		short: []string{"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"},
+		at:    "at", first: "1",
+	}
+	frenchDates = calendar{
+		long:  []string{"janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"},
+		short: []string{"janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."},
+		at:    "à", first: "1er",
+	}
 
 	longDateRe  = regexp.MustCompile(`\b(\d{1,2}) de (` + strings.Join(longMonths, "|") + `) de (\d{4})(?: a las (\d{2}:\d{2}))?`)
-	shortDateRe = regexp.MustCompile(`(\d) (ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)\b`)
+	shortDateRe = regexp.MustCompile(`(\d) (ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)\b(\.?)`)
 	monthYearRe = regexp.MustCompile(`^(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic|` + strings.Join(longMonths, "|") + `|` + strings.Join(titled(longMonths), "|") + `) (\d{4})$`)
 )
 
 func titled(words []string) []string {
 	out := make([]string, len(words))
 	for i, w := range words {
-		out[i] = strings.ToUpper(w[:1]) + w[1:]
+		out[i] = capitalized(w)
 	}
 	return out
 }
 
-// englishMonth traduce un mes corto o largo ("dic" → "Dec").
-func englishMonth(es string) string {
-	es = strings.ToLower(es)
+func capitalized(w string) string {
+	r := []rune(w)
+	return strings.ToUpper(string(r[:1])) + string(r[1:])
+}
+
+// calendar son los meses de un idioma y como arma una fecha larga.
+type calendar struct {
+	long, short []string
+	// at va antes de la hora; first es el dia 1.
+	at, first string
+}
+
+// month traduce un mes corto o largo ("dic" → "Dec").
+func (c calendar) month(es string) string {
+	lower := strings.ToLower(es)
 	for i, m := range longMonths {
-		if es == m {
-			return englishLong[i]
-		}
-		if es == m[:3] {
-			return englishLong[i][:3]
+		switch lower {
+		case m[:3]:
+			return c.short[i]
+		case m:
+			if es != lower {
+				return capitalized(c.long[i])
+			}
+			return c.long[i]
 		}
 	}
 	return es
 }
 
-// englishDates cambia las fechas en espanol que haya en s: "5 dic 2026",
+// translate cambia las fechas en espanol que haya en s: "5 dic 2026",
 // "28 de noviembre de 2026 a las 14:05" y "Diciembre 2026".
-func englishDates(s string) string {
+func (c calendar) translate(s string) string {
 	s = longDateRe.ReplaceAllStringFunc(s, func(m string) string {
 		p := longDateRe.FindStringSubmatch(m)
-		out := p[1] + " " + englishMonth(p[2]) + " " + p[3]
+		day := p[1]
+		if day == "1" {
+			day = c.first
+		}
+		out := day + " " + c.month(p[2]) + " " + p[3]
 		if p[4] != "" {
-			out += " at " + p[4]
+			out += " " + c.at + " " + p[4]
 		}
 		return out
 	})
 	s = shortDateRe.ReplaceAllStringFunc(s, func(m string) string {
 		p := shortDateRe.FindStringSubmatch(m)
-		return p[1] + " " + englishMonth(p[2])
+		out := p[1] + " " + c.month(p[2])
+		if strings.HasSuffix(out, ".") {
+			return out // el mes ya trae su punto
+		}
+		return out + p[3]
 	})
 	return monthYearRe.ReplaceAllStringFunc(s, func(m string) string {
 		p := monthYearRe.FindStringSubmatch(m)
-		return englishMonth(p[1]) + " " + p[2]
+		return c.month(p[1]) + " " + p[2]
 	})
 }
+
+// frenchJoin une dos trozos en frances: "de" pierde la e ante vocal ("d'Ana") y
+// un mes que ya termina en punto ("28 déc.") no lleva otro.
+func frenchJoin(before, next string) string {
+	if strings.HasSuffix(before, ".") && strings.HasPrefix(next, ".") {
+		return before + next[1:]
+	}
+	if elisionRe.MatchString(before) && vowelRe.MatchString(next) {
+		return before[:len(before)-2] + "'" + next
+	}
+	return before + next
+}
+
+var (
+	elisionRe = regexp.MustCompile(`(?:^| )[dD]e $`)
+	vowelRe   = regexp.MustCompile(`(?i)^[aeiouhàâéèêëîïôùûœ]`)
+)

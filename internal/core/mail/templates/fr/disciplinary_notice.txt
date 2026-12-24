@@ -1,0 +1,6 @@
+{{define "subject"}}Vous avez une mesure disciplinaire à lire · {{.TenantName}}{{end}}
+{{define "text"}}Bonjour {{.Name}}, {{.TenantName}} a enregistré {{.TypeLabel}} en date du {{.Date}}.{{if .Suspension}} Suspension du {{.SuspensionFrom}} au {{.SuspensionTo}}.{{end}}
+
+Ouvrez l'appli ARGOS, dans Mon historique, pour lire le détail et en accuser réception. Vous pouvez laisser une note avec votre version des faits.
+
+Votre salaire ne change pas. Pour toute question, parlez aux ressources humaines de {{.TenantName}}.{{end}}

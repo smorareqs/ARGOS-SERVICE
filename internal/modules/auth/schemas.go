@@ -129,7 +129,7 @@ type MeUser struct {
 	Email           string    `json:"email"`
 	FullName        string    `json:"full_name"`
 	Phone           *string   `json:"phone" nullable:"true"`
-	Language        *string   `json:"language" enum:"es,en" nullable:"true" doc:"Idioma en que lee ARGOS, sus avisos y sus correos; null = no ha elegido (español)."`
+	Language        *string   `json:"language" enum:"es,en,fr" nullable:"true" doc:"Idioma en que lee ARGOS, sus avisos y sus correos; null = no ha elegido (español)."`
 	TOTPEnabled     bool      `json:"totp_enabled"`
 	IsPlatformAdmin bool      `json:"is_platform_admin"`
 }

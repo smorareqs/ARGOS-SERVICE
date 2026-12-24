@@ -63,7 +63,7 @@ type ProfileUpdate struct {
 	_        struct{} `additionalProperties:"true"`
 	FullName *string  `json:"full_name,omitempty" maxLength:"255"`
 	Phone    *string  `json:"phone,omitempty" maxLength:"32" doc:"Cadena vacia para quitarlo."`
-	Language *string  `json:"language,omitempty" enum:"es,en" doc:"Idioma de la web, la app, los avisos y los correos."`
+	Language *string  `json:"language,omitempty" enum:"es,en,fr" doc:"Idioma de la web, la app, los avisos y los correos."`
 }
 
 // InvitationCreate es el cuerpo de POST /tenants/{id}/invitations.
