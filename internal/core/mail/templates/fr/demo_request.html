@@ -1,0 +1,8 @@
+{{define "preheader"}}{{.FullName}} a demandé une démo d'ARGOS depuis le site public.{{end}}
+{{define "content"}}
+<h1 style="margin:0 0 12px;font-size:22px;line-height:30px;color:#003841;">Nouvelle demande de démo</h1>
+<p style="margin:0 0 12px;font-size:15px;line-height:24px;">Bonjour {{.Name}}, {{.FullName}} a demandé une démo d'ARGOS depuis le site public.</p>
+<p style="margin:0 0 12px;font-size:15px;line-height:24px;">Entreprise&nbsp;: <strong>{{.Company}}</strong><br>E-mail&nbsp;: {{.Email}}{{if .Phone}}<br>Téléphone&nbsp;: {{.Phone}}{{end}}<br>Logements&nbsp;: {{.Properties}}</p>
+{{template "button" (dict "Link" .Link "Label" "Ouvrir le journal")}}
+<p style="margin:16px 0 0;font-size:13px;line-height:20px;color:#7d7d72;">Vous recevez cet e-mail parce que vous administrez la plateforme ARGOS.</p>
+{{end}}

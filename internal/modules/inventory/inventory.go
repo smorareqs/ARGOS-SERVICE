@@ -719,7 +719,8 @@ func (s *Service) CreateRequest(ctx context.Context, actor authz.Actor, in Resto
 	})
 }
 
-// SetRequest aprueba, rechaza o marca surtida una solicitud.
+// SetRequest aprueba, rechaza o marca surtida una solicitud. Surtirla entrega
+// los articulos: salen de la bodega y quedan en custodia de quien los pidio.
 func (s *Service) SetRequest(ctx context.Context, actor authz.Actor, id uuid.UUID, in InventoryDecision) error {
 	allowed := map[string][]string{
 		"pending":  {"approved", "rejected", "fulfilled"},
@@ -744,6 +745,11 @@ func (s *Service) SetRequest(ctx context.Context, actor authz.Actor, id uuid.UUI
 			}
 			return ErrInvalidTransition.WithField("body.status")
 		}
+		if in.Status == "fulfilled" {
+			if err := s.fulfill(ctx, q, actor, id); err != nil {
+				return err
+			}
+		}
 		if _, err := q.Exec(ctx, `
 			UPDATE restock_requests SET status = $2::text, notes = coalesce($3::text, notes), decided_by = $4, decided_at = now(),
 			       updated_at = now() WHERE id = $1`, id, in.Status, trimmed(in.Note), actor.UserID); err != nil {
@@ -754,6 +760,73 @@ func (s *Service) SetRequest(ctx context.Context, actor authz.Actor, id uuid.UUI
 			Before: map[string]any{"status": cur}, After: map[string]any{"status": in.Status, "note": trimmed(in.Note)},
 		})
 	})
+}
+
+// fulfill saca de bodega lo pedido y lo deja en custodia de la persona. Sale de
+// la bodega de la solicitud o, si no tiene, de la central (sin central, de
+// la de la propiedad). Si algo no alcanza, no se entrega nada.
+func (s *Service) fulfill(ctx context.Context, q database.Querier, actor authz.Actor, id uuid.UUID) error {
+	var person uuid.UUID
+	var property, warehouse *uuid.UUID
+	if err := q.QueryRow(ctx, `
+		SELECT r.requested_by, r.property_id, w.id
+		FROM restock_requests r LEFT JOIN warehouses w ON w.id = r.warehouse_id AND w.is_active
+		WHERE r.id = $1`, id).Scan(&person, &property, &warehouse); err != nil {
+		return err
+	}
+	if warehouse == nil {
+		wh, err := centralOr(ctx, q, property)
+		if err != nil {
+			return err
+		}
+		warehouse = &wh
+	}
+	rows, err := q.Query(ctx, `
+		SELECT item_id, quantity::float8 FROM restock_request_items WHERE request_id = $1 ORDER BY item_id`, id)
+	if err != nil {
+		return err
+	}
+	type line struct {
+		ItemID   uuid.UUID
+		Quantity float64
+	}
+	lines, err := pgx.CollectRows(rows, pgx.RowToStructByPos[line])
+	if err != nil {
+		return err
+	}
+	for _, l := range lines {
+		if err := handOver(ctx, q, movement{
+			Type: "checkout", ItemID: l.ItemID, Qty: l.Quantity, From: warehouse, Employee: &person, By: actor.UserID,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// handOver pasa un articulo de la bodega (From) a la custodia de la persona
+// (Employee) y lo registra.
+func handOver(ctx context.Context, q database.Querier, m movement) error {
+	err := addStock(ctx, q, *m.From, m.ItemID, -m.Qty)
+	if errors.Is(err, ErrNotEnoughStock) {
+		return ErrNotEnoughRestock
+	}
+	if err != nil {
+		return err
+	}
+	if err := addCustody(ctx, q, *m.Employee, m.ItemID, m.Qty); err != nil {
+		return err
+	}
+	return record(ctx, q, m)
+}
+
+// centralOr es la bodega central o, si la empresa no tiene, la de la propiedad.
+func centralOr(ctx context.Context, q database.Querier, property *uuid.UUID) (uuid.UUID, error) {
+	wh, err := DefaultWarehouse(ctx, q, nil)
+	if errors.Is(err, ErrNoWarehouse) && property != nil {
+		return DefaultWarehouse(ctx, q, property)
+	}
+	return wh, err
 }
 
 func requestByID(ctx context.Context, q database.Querier, id uuid.UUID) (RestockRequest, error) {

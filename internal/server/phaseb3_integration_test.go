@@ -243,4 +243,25 @@ func TestNotificationsInboxPushAndRealtime(t *testing.T) {
 	if left != 0 {
 		t.Errorf("tokens tras cerrar sesion: %d", left)
 	}
+
+	// Cerrar la sesion desde otro dispositivo corta el socket: ni un aviso mas.
+	other, _ := e.session("maria@garrent.gt")
+	expect(t, o.do(http.MethodDelete, "/api/v1/auth/sessions", other, nil), http.StatusNoContent)
+	expect(t, o.do(http.MethodPost, "/api/v1/tasks", o.admin, map[string]any{
+		"type": "checkout_cleaning", "property_id": p1, "date": today(), "start": "17:00", "end": "18:00", "assignee_id": maria,
+	}), http.StatusCreated)
+	rctx, stop := context.WithTimeout(ctx, 10*time.Second)
+	defer stop()
+	for {
+		_, b, err := conn.Read(rctx)
+		if err != nil {
+			if websocket.CloseStatus(err) != websocket.StatusPolicyViolation {
+				t.Errorf("el socket debia cerrarse por sesion cerrada: %v", err)
+			}
+			break
+		}
+		if strings.Contains(string(b), "task_assigned") {
+			t.Fatalf("aviso a una sesion cerrada: %s", b)
+		}
+	}
 }

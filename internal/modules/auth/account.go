@@ -183,12 +183,8 @@ func (s *Service) ConfirmTOTP(ctx context.Context, p Principal, code string) err
 		if sealed == nil {
 			return ErrTOTPNotSetup
 		}
-		secret, err := s.cipher.Decrypt(*sealed)
-		if err != nil {
+		if err := s.spendTOTP(ctx, repo, p.User.ID, code, "body.code"); err != nil {
 			return err
-		}
-		if !security.VerifyTOTP(secret, code, s.now()) {
-			return ErrTOTPCodeIncorrect.WithField("body.code")
 		}
 		return repo.SetTOTP(ctx, p.User.ID, sealed, true)
 	})
@@ -208,33 +204,59 @@ func (s *Service) DisableTOTP(ctx context.Context, p Principal, in TOTPDisableRe
 		if user == nil || user.HashedPassword == nil || !security.VerifyPassword(in.Password, *user.HashedPassword) {
 			return ErrWrongPassword.WithField("body.password")
 		}
-		ok, err := s.verifyTOTPWith(ctx, repo, user.ID, in.Code)
-		if err != nil {
+		if err := s.spendTOTP(ctx, repo, user.ID, in.Code, "body.code"); err != nil {
 			return err
-		}
-		if !ok {
-			return ErrTOTPCodeIncorrect.WithField("body.code")
 		}
 		return repo.SetTOTP(ctx, user.ID, nil, false)
 	})
 }
 
-func (s *Service) verifyTOTP(ctx context.Context, userID uuid.UUID, code string) (bool, error) {
-	return database.InTxValue(ctx, s.db, func(q database.Querier) (bool, error) {
-		return s.verifyTOTPWith(ctx, NewRepository(q), userID, code)
-	})
-}
+// totpResult es lo que paso con un codigo de verificacion.
+type totpResult int
 
-func (s *Service) verifyTOTPWith(ctx context.Context, repo *Repository, userID uuid.UUID, code string) (bool, error) {
+const (
+	totpWrong totpResult = iota
+	totpReused
+	totpAccepted
+)
+
+// useTOTP comprueba el codigo y lo gasta: cada codigo sirve una sola vez. Queda
+// gastado si la transaccion de repo se confirma.
+func (s *Service) useTOTP(ctx context.Context, repo *Repository, userID uuid.UUID, code string) (totpResult, error) {
 	sealed, err := repo.TOTPSecret(ctx, userID)
 	if err != nil || sealed == nil {
-		return false, err
+		return totpWrong, err
 	}
 	secret, err := s.cipher.Decrypt(*sealed)
 	if err != nil {
-		return false, fmt.Errorf("secreto TOTP ilegible: %w", err)
+		return totpWrong, fmt.Errorf("secreto TOTP ilegible: %w", err)
 	}
-	return security.VerifyTOTP(secret, code, s.now()), nil
+	step, ok := security.MatchTOTP(secret, code, s.now())
+	if !ok {
+		return totpWrong, nil
+	}
+	fresh, err := repo.UseTOTPStep(ctx, userID, step)
+	if err != nil {
+		return totpWrong, err
+	}
+	if !fresh {
+		return totpReused, nil
+	}
+	return totpAccepted, nil
+}
+
+// spendTOTP es useTOTP para endpoints de formulario: el error va al campo.
+func (s *Service) spendTOTP(ctx context.Context, repo *Repository, userID uuid.UUID, code, field string) error {
+	res, err := s.useTOTP(ctx, repo, userID, code)
+	switch {
+	case err != nil:
+		return err
+	case res == totpReused:
+		return ErrTOTPCodeUsed.WithField(field)
+	case res != totpAccepted:
+		return ErrTOTPCodeIncorrect.WithField(field)
+	}
+	return nil
 }
 
 // --- Sesiones --------------------------------------------------------------

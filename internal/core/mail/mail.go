@@ -44,6 +44,8 @@ const (
 	// Fase 6 (Persona A).
 	TemplateBillingNotice        = "billing_notice"
 	TemplateReservationRequested = "reservation_requested"
+	// Solicitud de demo de la pagina publica (a la plataforma).
+	TemplateDemoRequest = "demo_request"
 )
 
 // ErrUnknownTemplate indica una plantilla que no existe.

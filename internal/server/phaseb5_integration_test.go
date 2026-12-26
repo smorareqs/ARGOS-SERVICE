@@ -161,6 +161,10 @@ func TestMetricsGoalsAndIncentives(t *testing.T) {
 	}
 
 	expect(t, o.do(http.MethodGet, "/api/v1/metrics/board", o.cleaner, nil), http.StatusForbidden)
+	expect(t, o.do(http.MethodGet, "/api/v1/metrics/goals", o.cleaner, nil), http.StatusForbidden)
+	// El supervisor tiene metrics.team: ve el tablero y las metas de su equipo.
+	expect(t, o.do(http.MethodGet, "/api/v1/metrics/board", o.super, nil), http.StatusOK)
+	expect(t, o.do(http.MethodGet, "/api/v1/metrics/goals", o.super, nil), http.StatusOK)
 	res := o.do(http.MethodGet, "/api/v1/metrics/board?range=7d", o.admin, nil)
 	expect(t, res, http.StatusOK)
 	if days := res.body["per_day"].([]any); len(days) != 7 || days[6].(map[string]any)["count"] != float64(3) {
@@ -216,7 +220,7 @@ func TestMetricsGoalsAndIncentives(t *testing.T) {
 	res = o.do(http.MethodPost, "/api/v1/metrics/goals", o.admin, goal)
 	expect(t, res, http.StatusCreated)
 	if res.body["comparator"] != ">=" || res.body["unit"] != "limpiezas" || res.body["reward"] != "Q150" ||
-		res.body["scope"] != "Todo el equipo" || res.body["current"] != float64(3) {
+		res.body["scope"] != "Todo el equipo" || res.body["current"] != float64(3) || res.body["has_data"] != true || res.body["met"] != true {
 		t.Fatalf("meta: %v", res.body)
 	}
 	goalID := res.body["id"].(string)
@@ -224,6 +228,15 @@ func TestMetricsGoalsAndIncentives(t *testing.T) {
 	expect(t, res, http.StatusCreated)
 	if res.body["comparator"] != "<=" {
 		t.Fatalf("retrasos se miden hacia abajo: %v", res.body)
+	}
+	expect(t, o.do(http.MethodPatch, "/api/v1/metrics/goals/"+res.body["id"].(string), o.admin, map[string]any{"active": false}), http.StatusOK)
+	// Una meta para un rol sin nadie medido: 0 retrasos no es cumplirla.
+	res = o.do(http.MethodPost, "/api/v1/metrics/goals", o.admin, map[string]any{
+		"name": "Supervisión puntual", "metric": "late_count", "target": 0, "applies_to": "role", "applies_role": "supervisor",
+	})
+	expect(t, res, http.StatusCreated)
+	if res.body["has_data"] != false || res.body["met"] != false {
+		t.Fatalf("meta sin datos: %v", res.body)
 	}
 	expect(t, o.do(http.MethodPatch, "/api/v1/metrics/goals/"+res.body["id"].(string), o.admin, map[string]any{"active": false}), http.StatusOK)
 	res = o.do(http.MethodGet, "/api/v1/metrics/goals", o.admin, nil)
@@ -241,22 +254,34 @@ func TestMetricsGoalsAndIncentives(t *testing.T) {
 		t.Fatalf("mis métricas: %v", res.body)
 	}
 
-	// Al cerrar el mes se crea el incentivo pendiente (una sola vez).
-	first := time.Date(now.Year(), now.Month()+1, 1, 9, 0, 0, 0, gt())
-	e.svc.Metrics.SetClock(func() time.Time { return first })
-	defer e.svc.Metrics.SetClock(time.Now)
 	tctx := database.WithTenantSchema(ctx, "tenant_garrent")
-	for i, want := range []int{1, 0} {
+	// Un mes que termino antes de que existiera la meta no deja incentivos.
+	if _, err := testDB.Pool().Exec(ctx, `UPDATE tenant_garrent.goals SET created_at = now() + interval '40 days' WHERE id = $1`, goalID); err != nil {
+		t.Fatal(err)
+	}
+	evaluate := func(want int) {
+		t.Helper()
 		if err := testDB.InTx(tctx, func(q database.Querier) error {
 			n, err := e.svc.Metrics.Evaluate(tctx, q, o.tenant)
 			if err == nil && n != want {
-				t.Errorf("evaluación %d: %d incentivos", i, n)
+				t.Errorf("incentivos creados = %d, se esperaban %d", n, want)
 			}
 			return err
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
+
+	// Al cerrar el mes se crea el incentivo pendiente (una sola vez).
+	first := time.Date(now.Year(), now.Month()+1, 1, 9, 0, 0, 0, gt())
+	e.svc.Metrics.SetClock(func() time.Time { return first })
+	defer e.svc.Metrics.SetClock(time.Now)
+	evaluate(0)
+	if _, err := testDB.Pool().Exec(ctx, `UPDATE tenant_garrent.goals SET created_at = now() WHERE id = $1`, goalID); err != nil {
+		t.Fatal(err)
+	}
+	evaluate(1)
+	evaluate(0)
 	e.svc.Metrics.SetClock(time.Now)
 	expect(t, o.do(http.MethodGet, "/api/v1/metrics/incentives", o.super, nil), http.StatusForbidden)
 	res = o.do(http.MethodGet, "/api/v1/metrics/incentives", o.admin, nil)

@@ -131,6 +131,9 @@ func seedDemoTenant(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// La semilla sube archivos y puede correr antes que la API, que es quien
+	// crea el bucket local al arrancar.
+	app.EnsureLocalBucket(ctx, cfg, log)
 
 	ids := map[string]tenants.Tenant{}
 	for _, t := range demoTenants {

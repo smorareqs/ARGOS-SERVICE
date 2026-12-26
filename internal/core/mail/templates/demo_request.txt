@@ -1,0 +1,13 @@
+{{define "subject"}}Solicitud de demo: {{.Company}}{{end}}
+{{define "text"}}Hola {{.Name}},
+
+{{.FullName}} pidió una demo de ARGOS desde la página pública.
+
+Empresa: {{.Company}}
+Correo: {{.Email}}{{if .Phone}}
+Teléfono: {{.Phone}}{{end}}
+Propiedades: {{.Properties}}
+
+Ver la bitácora: {{.Link}}
+
+Recibes este correo porque administras la plataforma ARGOS.{{end}}

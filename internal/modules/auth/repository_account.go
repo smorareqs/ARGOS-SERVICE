@@ -19,12 +19,24 @@ func (r *Repository) TOTPSecret(ctx context.Context, id uuid.UUID) (*string, err
 	return secret, err
 }
 
-// SetTOTP guarda el secreto cifrado y si la verificacion esta activa.
+// SetTOTP guarda el secreto cifrado y si la verificacion esta activa. Si queda
+// inactiva olvida el ultimo codigo usado: el proximo secreto sera otro.
 func (r *Repository) SetTOTP(ctx context.Context, id uuid.UUID, secret *string, enabled bool) error {
 	_, err := r.q.Exec(ctx, `
-		UPDATE shared.users SET totp_secret = $2, totp_enabled = $3, updated_at = now() WHERE id = $1`,
+		UPDATE shared.users SET totp_secret = $2, totp_enabled = $3,
+		       totp_last_step = CASE WHEN $3 THEN totp_last_step END, updated_at = now()
+		WHERE id = $1`,
 		id, secret, enabled)
 	return err
+}
+
+// UseTOTPStep gasta el codigo de ese paso. Devuelve false si ya se uso ese o
+// uno posterior; dos peticiones simultaneas con el mismo codigo no pasan las dos.
+func (r *Repository) UseTOTPStep(ctx context.Context, id uuid.UUID, step int64) (bool, error) {
+	tag, err := r.q.Exec(ctx, `
+		UPDATE shared.users SET totp_last_step = $2, updated_at = now()
+		WHERE id = $1 AND (totp_last_step IS NULL OR totp_last_step < $2)`, id, step)
+	return err == nil && tag.RowsAffected() == 1, err
 }
 
 // UpdateProfile cambia nombre, telefono e idioma.
