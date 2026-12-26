@@ -39,7 +39,7 @@ var defaultMessages = map[Kind]string{
 	KindAlreadyExists:        "El recurso ya existe.",
 	KindValidation:           "Datos invalidos.",
 	KindAuthentication:       "No autenticado.",
-	KindPermissionDenied:     "No tiene permisos para realizar esta accion.",
+	KindPermissionDenied:     "No tiene permisos para realizar esta acción.",
 	KindPreconditionRequired: "Falta un dato obligatorio para continuar.",
 	KindTooManyRequests:      "Demasiados intentos. Intente de nuevo mas tarde.",
 	KindPaymentRequired:      "La empresa está en solo lectura por un pago pendiente.",
