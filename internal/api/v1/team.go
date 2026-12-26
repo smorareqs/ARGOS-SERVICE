@@ -215,7 +215,8 @@ func registerInvitations(grp huma.API, svc *auth.Service, guard *api.Guard) {
 func registerRoles(grp huma.API, svc *authz.Service, guard *api.Guard) {
 	huma.Register(grp, huma.Operation{
 		OperationID: "list-roles", Method: http.MethodGet, Path: "/roles", Summary: "Roles con sus permisos",
-		Middlewares: guard.RequireAnyPermission(authz.UsersRead, authz.RolesManage),
+		Description: "Tambien con hr.payroll.manage, que elige el rol al que aplica una meta.",
+		Middlewares: guard.RequireAnyPermission(authz.UsersRead, authz.RolesManage, authz.HRPayrollManage),
 	}, scoped(func(ctx context.Context, _ auth.Principal, in *tenantPath) (*rolesOutput, error) {
 		list, err := svc.Roles(ctx, in.TenantID)
 		return &rolesOutput{Body: pageOf(list)}, err

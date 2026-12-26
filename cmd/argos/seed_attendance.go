@@ -93,6 +93,10 @@ func seedAttendanceTenant(ctx context.Context, services app.Services, actor auth
 		}
 	}
 	return db.InTx(ctx, func(q database.Querier) error {
+		// Como si llevaran un tiempo: asi el periodo pasado ya deja incentivos.
+		if _, err := q.Exec(ctx, `UPDATE goals SET created_at = created_at - interval '90 days'`); err != nil {
+			return err
+		}
 		for d := today.AddDate(0, 0, -30); d.Before(today); d = d.AddDate(0, 0, 1) {
 			day, _ := time.Parse(time.DateOnly, d.Format(time.DateOnly))
 			if _, err := services.Metrics.Snapshot(ctx, q, day); err != nil {

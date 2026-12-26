@@ -44,6 +44,8 @@ type GoalRead struct {
 	Scope           string     `json:"scope" i18n:"text" doc:"A quien aplica, en palabras."`
 	Target          float64    `json:"target"`
 	Current         float64    `json:"current" doc:"Promedio por persona en el periodo en curso."`
+	HasData         bool       `json:"has_data" doc:"false si en el periodo aun no hay nadie a quien medir: current es 0 pero no cuenta."`
+	Met             bool       `json:"met" doc:"El promedio ya cumple la meta (con al menos una persona medida)."`
 	Unit            string     `json:"unit" i18n:"text"`
 	Reward          string     `json:"reward" i18n:"text"`
 	Metric          string     `json:"metric" enum:"cleanings_done,checklist_compliance,on_time_rate,late_count,returned_count,avg_minutes,tickets_reported"`
@@ -62,13 +64,13 @@ type GoalWrite struct {
 	_               struct{}   `additionalProperties:"true"`
 	Name            string     `json:"name" minLength:"3" maxLength:"120"`
 	Metric          string     `json:"metric" enum:"cleanings_done,checklist_compliance,on_time_rate,late_count,returned_count,avg_minutes,tickets_reported"`
-	Target          float64    `json:"target" minimum:"0"`
+	Target          float64    `json:"target" minimum:"0" maximum:"1000000"`
 	Comparator      string     `json:"comparator,omitempty" enum:">=,<="`
 	PeriodKind      string     `json:"period_kind,omitempty" enum:"weekly,monthly"`
 	AppliesTo       string     `json:"applies_to,omitempty" enum:"all,role,user"`
 	AppliesID       *uuid.UUID `json:"applies_id,omitempty" format:"uuid"`
 	AppliesRole     *string    `json:"applies_role,omitempty" maxLength:"32"`
-	IncentiveAmount *float64   `json:"incentive_amount,omitempty" minimum:"0"`
+	IncentiveAmount *float64   `json:"incentive_amount,omitempty" minimum:"0" maximum:"1000000"`
 	RewardText      *string    `json:"reward_text,omitempty" maxLength:"120"`
 }
 
@@ -76,8 +78,8 @@ type GoalWrite struct {
 type GoalUpdate struct {
 	_               struct{} `additionalProperties:"true"`
 	Name            *string  `json:"name,omitempty" minLength:"3" maxLength:"120"`
-	Target          *float64 `json:"target,omitempty" minimum:"0"`
-	IncentiveAmount *float64 `json:"incentive_amount,omitempty" minimum:"0"`
+	Target          *float64 `json:"target,omitempty" minimum:"0" maximum:"1000000"`
+	IncentiveAmount *float64 `json:"incentive_amount,omitempty" minimum:"0" maximum:"1000000"`
 	RewardText      *string  `json:"reward_text,omitempty" maxLength:"120"`
 	Active          *bool    `json:"active,omitempty"`
 }
@@ -134,6 +136,7 @@ type goalRow struct {
 	AppliesName     *string    `db:"applies_name"`
 	RoleName        *string    `db:"role_name"`
 	Currency        string     `db:"currency"`
+	CreatedOn       time.Time  `db:"created_on"`
 }
 
 const goalSelect = `
@@ -142,7 +145,8 @@ const goalSelect = `
 	       (SELECT u.full_name FROM employees e JOIN shared.users u ON u.id = e.user_id WHERE e.id = g.applies_id) AS applies_name,
 	       (SELECT ro.name FROM shared.roles ro JOIN shared.tenants tn ON tn.id = ro.tenant_id AND tn.schema_name = current_schema()
 	        WHERE ro.key = g.applies_role LIMIT 1) AS role_name,
-	       (SELECT currency FROM shared.tenants WHERE schema_name = current_schema()) AS currency
+	       (SELECT currency FROM shared.tenants WHERE schema_name = current_schema()) AS currency,
+	       (g.created_at AT TIME ZONE ` + tenantTZ + `)::date AS created_on
 	FROM goals g`
 
 func loadGoals(ctx context.Context, q database.Querier, where string, args ...any) ([]goalRow, error) {
@@ -172,7 +176,7 @@ func (g goalRow) reward() string {
 		}
 		return r
 	}
-	if g.RewardText != nil {
+	if g.RewardText != nil && *g.RewardText != "" {
 		return *g.RewardText
 	}
 	return "Reconocimiento"
@@ -283,7 +287,8 @@ func (s *Service) view(ctx context.Context, q database.Querier, g goalRow, today
 		n++
 	}
 	if n > 0 {
-		out.Current = round1(sum / float64(n))
+		out.Current, out.HasData = round1(sum/float64(n)), true
+		out.Met = meets(g, out.Current)
 	}
 	return out, nil
 }
@@ -518,7 +523,8 @@ func (s *Service) DecideIncentives(ctx context.Context, actor authz.Actor, in De
 
 // Evaluate revisa cada meta activa en su ultimo periodo cerrado y crea los
 // incentivos pendientes de quien la cumplio (idempotente: uno por meta,
-// persona y periodo). Avisa a quien maneja la nomina si hubo nuevos.
+// persona y periodo). Una meta no premia periodos que terminaron antes de que
+// existiera. Avisa a quien maneja la nomina si hubo nuevos.
 func (s *Service) Evaluate(ctx context.Context, q database.Querier, tenantID uuid.UUID) (int, error) {
 	today, err := s.today(ctx, q)
 	if err != nil {
@@ -532,6 +538,9 @@ func (s *Service) Evaluate(ctx context.Context, q database.Querier, tenantID uui
 	cache := map[string][]PersonMetrics{}
 	for _, g := range goals {
 		from, to := closed(g.PeriodKind, today)
+		if g.CreatedOn.After(to) {
+			continue
+		}
 		key := day(from) + day(to)
 		list, ok := cache[key]
 		if !ok {
@@ -573,7 +582,7 @@ func (s *Service) Evaluate(ctx context.Context, q database.Querier, tenantID uui
 		}
 		if err := s.notif.Notify(ctx, q, tenantID, notifications.Notice{
 			Recipients: holders, Type: notifications.TypeIncentivePending, Title: "Metas cumplidas", Body: body,
-			Route: "/metricas?tab=incentivos", AppRoute: "/alerts",
+			Route: "/metricas?tab=metas", AppRoute: "/alerts",
 			Channels: []string{notifications.ChannelInApp, notifications.ChannelEmail},
 		}); err != nil {
 			return 0, err
