@@ -214,7 +214,7 @@ func (s *Service) onDiscrepancy(ctx context.Context, q database.Querier, e event
 	return s.Notify(ctx, q, e.TenantID, Notice{
 		Recipients: people, Type: TypeDiscrepancyOpen,
 		Title: "Diferencia de inventario", Body: body,
-		Route: "/inventario?tab=diferencias", AppRoute: "/inventory",
+		Route: "/inventario?tab=discrepancias", AppRoute: "/inventory",
 		Data:     map[string]any{"discrepancy_id": ev.ID.String()},
 		Channels: []string{ChannelPush, ChannelEmail},
 	})
@@ -237,7 +237,7 @@ func (s *Service) onRestock(ctx context.Context, q database.Querier, e events.Ev
 	return s.Notify(ctx, q, e.TenantID, Notice{
 		Recipients: people, Except: e.ActorID, Type: TypeRestockRequested,
 		Title: "Solicitud de reposición", Body: r.PersonName + " pide " + strings.Join(parts, ", "),
-		Route: "/inventario?tab=solicitudes", AppRoute: "/inventory",
+		Route: "/inventario?tab=reposicion", AppRoute: "/inventory",
 		Data:     map[string]any{"request_id": r.ID.String()},
 		Channels: []string{ChannelPush, ChannelInApp},
 	})
@@ -359,7 +359,7 @@ func (s *Service) onReservationRequested(ctx context.Context, q database.Querier
 		Title: "Reserva nueva del sitio web",
 		Body: joinNonEmpty(" · ", deref(r.GuestName, "Huésped"), r.PropertyCode,
 			humanDate(r.CheckInDate)+" al "+humanDate(r.CheckOutDate)),
-		Route: "/reservas/" + r.Code, AppRoute: "/reservations/" + r.ID.String(),
+		Route: "/reservas?ver=" + r.Code, AppRoute: "/reservations/" + r.ID.String(),
 		Data:     map[string]any{"reservation_id": r.ID.String()},
 		Channels: []string{ChannelPush, ChannelEmail},
 	})
@@ -403,7 +403,7 @@ func (s *Service) onDisciplinary(ctx context.Context, q database.Querier, e even
 	return s.Notify(ctx, q, e.TenantID, Notice{
 		Recipients: one(a.IssuedBy), Type: TypeDisciplinaryAck,
 		Title: a.EmployeeName + " dio su acuse", Body: deref(a.AcknowledgementNote, "Sin nota."),
-		Route: "/rrhh?empleado=" + a.EmployeeID.String(), AppRoute: "/alerts",
+		Route: "/rrhh?tab=disciplina", AppRoute: "/alerts",
 		Data:     map[string]any{"action_id": a.ID.String()},
 		Channels: []string{ChannelInApp},
 	})

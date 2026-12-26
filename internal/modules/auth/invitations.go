@@ -424,12 +424,8 @@ func (s *Service) existingInvitee(ctx context.Context, repo *Repository, user Us
 	if strings.TrimSpace(in.TOTPCode) == "" {
 		return User{}, ErrTOTPRequired
 	}
-	ok, err := s.verifyTOTPWith(ctx, repo, user.ID, in.TOTPCode)
-	if err != nil {
+	if err := s.spendTOTP(ctx, repo, user.ID, in.TOTPCode, "body.totp_code"); err != nil {
 		return User{}, err
-	}
-	if !ok {
-		return User{}, ErrTOTPCodeIncorrect.WithField("body.totp_code")
 	}
 	return user, nil
 }

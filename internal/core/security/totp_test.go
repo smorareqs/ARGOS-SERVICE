@@ -26,8 +26,8 @@ func TestTOTPRFCVectors(t *testing.T) {
 		if err != nil || got != c.code {
 			t.Errorf("t=%d: %s, %v; se esperaba %s", c.unix, got, err, c.code)
 		}
-		if !VerifyTOTP(secret, c.code, time.Unix(c.unix, 0)) {
-			t.Errorf("t=%d: el codigo vigente no verifica", c.unix)
+		if step, ok := MatchTOTP(secret, c.code, time.Unix(c.unix, 0)); !ok || step != c.unix/30 {
+			t.Errorf("t=%d: el codigo vigente no verifica (paso %d, %v)", c.unix, step, ok)
 		}
 	}
 }
@@ -39,14 +39,16 @@ func TestTOTPWindow(t *testing.T) {
 	}
 	now := time.Unix(1_800_000_000, 0)
 	code, _ := TOTPCode(secret, now)
-	if !VerifyTOTP(secret, code, now.Add(30*time.Second)) {
-		t.Error("deberia aceptar el paso anterior")
+	if step, ok := MatchTOTP(secret, code, now.Add(30*time.Second)); !ok || step != now.Unix()/30 {
+		t.Errorf("deberia aceptar el paso anterior y decir cual es: %d, %v", step, ok)
 	}
-	if VerifyTOTP(secret, code, now.Add(90*time.Second)) {
+	if _, ok := MatchTOTP(secret, code, now.Add(90*time.Second)); ok {
 		t.Error("no deberia aceptar un codigo de hace tres pasos")
 	}
-	if VerifyTOTP(secret, "12345", now) || VerifyTOTP(secret, "abcdef", now) {
-		t.Error("codigos mal formados no deben verificar")
+	for _, bad := range []string{"12345", "abcdef", ""} {
+		if _, ok := MatchTOTP(secret, bad, now); ok {
+			t.Errorf("%q no debe verificar", bad)
+		}
 	}
 	if !strings.HasPrefix(TOTPURI("ARGOS", "ana@garrent.gt", secret), "otpauth://totp/ARGOS:ana@garrent.gt?") {
 		t.Error("URI otpauth inesperada")

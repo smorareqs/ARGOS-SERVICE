@@ -1,0 +1,13 @@
+{{define "subject"}}Demande de démo : {{.Company}}{{end}}
+{{define "text"}}Bonjour {{.Name}},
+
+{{.FullName}} a demandé une démo d'ARGOS depuis le site public.
+
+Entreprise : {{.Company}}
+E-mail : {{.Email}}{{if .Phone}}
+Téléphone : {{.Phone}}{{end}}
+Logements : {{.Properties}}
+
+Ouvrir le journal : {{.Link}}
+
+Vous recevez cet e-mail parce que vous administrez la plateforme ARGOS.{{end}}

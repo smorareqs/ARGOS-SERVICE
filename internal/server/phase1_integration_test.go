@@ -250,6 +250,14 @@ func TestPasswordResetAndChange(t *testing.T) {
 	e.mailLink("ana@garrent.gt", "password_changed")
 }
 
+// freshTOTPWindow espera si al paso de 30 s le queda muy poco, para que los
+// codigos calculados sigan dentro de la tolerancia durante la prueba.
+func freshTOTPWindow() {
+	if left := 30 - time.Now().Unix()%30; left < 10 {
+		time.Sleep(time.Duration(left) * time.Second)
+	}
+}
+
 func TestTOTPEnrollmentAndLogin(t *testing.T) {
 	e := setup(t)
 	a := e.tenant("garrent", "Garrent")
@@ -269,23 +277,55 @@ func TestTOTPEnrollmentAndLogin(t *testing.T) {
 	}
 	wrong := e.do(http.MethodPost, "/api/v1/auth/totp/confirm", access, map[string]any{"code": "000000"})
 	expect(t, wrong, http.StatusUnprocessableEntity)
-	code, _ := security.TOTPCode(secret, time.Now())
-	expect(t, e.do(http.MethodPost, "/api/v1/auth/totp/confirm", access, map[string]any{"code": code}), http.StatusNoContent)
+	// Cada codigo sirve una vez: se usan tres seguidos dentro de la ventana de
+	// tolerancia (el anterior, el vigente y el siguiente).
+	freshTOTPWindow()
+	start := time.Now()
+	first, _ := security.TOTPCode(secret, start.Add(-30*time.Second))
+	code, _ := security.TOTPCode(secret, start)
+	next, _ := security.TOTPCode(secret, start.Add(30*time.Second))
+	expect(t, e.do(http.MethodPost, "/api/v1/auth/totp/confirm", access, map[string]any{"code": first}), http.StatusNoContent)
 
 	expect(t, e.login("ana@garrent.gt", password), http.StatusPreconditionRequired)
 	withCode := e.do(http.MethodPost, "/api/v1/auth/login", "", map[string]any{
 		"email": "ana@garrent.gt", "password": password, "totp_code": "000000", "device": device,
 	})
 	expect(t, withCode, http.StatusUnauthorized)
-	code, _ = security.TOTPCode(secret, time.Now())
-	good := e.do(http.MethodPost, "/api/v1/auth/login", "", map[string]any{
-		"email": "ana@garrent.gt", "password": password, "totp_code": code, "device": device,
-	})
-	expect(t, good, http.StatusOK)
+	loginWith := func(code string) response {
+		return e.do(http.MethodPost, "/api/v1/auth/login", "", map[string]any{
+			"email": "ana@garrent.gt", "password": password, "totp_code": code, "device": device,
+		})
+	}
+	// El que activo la verificacion ya no abre sesion.
+	if used := loginWith(first); used.status != http.StatusUnauthorized || !strings.Contains(used.body["detail"].(string), "ya se usó") {
+		t.Fatalf("código repetido: %d %v", used.status, used.body)
+	}
+	// Dos entradas a la vez con el mismo codigo: solo una pasa.
+	results := make(chan response, 2)
+	for range 2 {
+		go func() { results <- loginWith(code) }()
+	}
+	var good response
+	passed := 0
+	for range 2 {
+		if r := <-results; r.status == http.StatusOK {
+			good = r
+			passed++
+		}
+	}
+	if passed != 1 {
+		t.Fatalf("con el mismo código entraron %d", passed)
+	}
 
 	fresh := good.body["access_token"].(string)
-	expect(t, e.do(http.MethodPost, "/api/v1/auth/totp/disable", fresh, map[string]any{"password": "mal", "code": code}), http.StatusUnprocessableEntity)
-	expect(t, e.do(http.MethodPost, "/api/v1/auth/totp/disable", fresh, map[string]any{"password": password, "code": code}), http.StatusNoContent)
+	// Una contrasena equivocada no gasta el codigo; uno ya usado no desactiva.
+	expect(t, e.do(http.MethodPost, "/api/v1/auth/totp/disable", fresh, map[string]any{"password": "mal", "code": next}), http.StatusUnprocessableEntity)
+	used := e.do(http.MethodPost, "/api/v1/auth/totp/disable", fresh, map[string]any{"password": password, "code": code})
+	expect(t, used, http.StatusUnprocessableEntity)
+	if field(used) != "body.code" {
+		t.Errorf("campo: %v", used.body)
+	}
+	expect(t, e.do(http.MethodPost, "/api/v1/auth/totp/disable", fresh, map[string]any{"password": password, "code": next}), http.StatusNoContent)
 	expect(t, e.login("ana@garrent.gt", password), http.StatusOK)
 }
 
@@ -294,7 +334,7 @@ func TestSessionsListAndRevoke(t *testing.T) {
 	a := e.tenant("garrent", "Garrent")
 	e.member("ana@garrent.gt", map[uuid.UUID]authz.RoleKey{a: authz.RoleAdmin})
 	access, _ := e.session("ana@garrent.gt")
-	e.session("ana@garrent.gt")
+	second, _ := e.session("ana@garrent.gt")
 
 	list := e.do(http.MethodGet, "/api/v1/auth/sessions", access, nil)
 	expect(t, list, http.StatusOK)
@@ -318,12 +358,16 @@ func TestSessionsListAndRevoke(t *testing.T) {
 		t.Errorf("debe marcar una sola sesion actual: %v", list.list)
 	}
 	expect(t, e.do(http.MethodDelete, "/api/v1/auth/sessions/"+uuid.NewString(), access, nil), http.StatusNotFound)
+	expect(t, e.do(http.MethodGet, "/api/v1/auth/me", second, nil), http.StatusOK)
 	expect(t, e.do(http.MethodDelete, "/api/v1/auth/sessions/"+other, access, nil), http.StatusNoContent)
+	// Su token deja de servir en el acto, no cuando vence.
+	expect(t, e.do(http.MethodGet, "/api/v1/auth/me", second, nil), http.StatusUnauthorized)
 	if after := e.do(http.MethodGet, "/api/v1/auth/sessions", access, nil); len(after.list) != 1 {
 		t.Errorf("tras cerrar quedan %d", len(after.list))
 	}
-	e.session("ana@garrent.gt")
+	third, _ := e.session("ana@garrent.gt")
 	expect(t, e.do(http.MethodDelete, "/api/v1/auth/sessions", access, nil), http.StatusNoContent)
+	expect(t, e.do(http.MethodGet, "/api/v1/auth/me", third, nil), http.StatusUnauthorized)
 	if after := e.do(http.MethodGet, "/api/v1/auth/sessions", access, nil); len(after.list) != 1 {
 		t.Errorf("solo debe quedar la actual: %d", len(after.list))
 	}
@@ -332,6 +376,18 @@ func TestSessionsListAndRevoke(t *testing.T) {
 	expect(t, profile, http.StatusOK)
 	if profile.body["full_name"] != "Ana López" || profile.body["phone"] != "+502 5555 0101" {
 		t.Errorf("perfil: %v", profile.body)
+	}
+
+	// Renovar no corta el token anterior (puede haber peticiones en camino);
+	// salir, si.
+	last := e.login("ana@garrent.gt", password)
+	before := last.body["access_token"].(string)
+	renewed := e.do(http.MethodPost, "/api/v1/auth/refresh", "", map[string]any{"refresh_token": last.body["refresh_token"], "device_id": "test-device"})
+	expect(t, renewed, http.StatusOK)
+	expect(t, e.do(http.MethodGet, "/api/v1/auth/me", before, nil), http.StatusOK)
+	expect(t, e.do(http.MethodPost, "/api/v1/auth/logout", "", map[string]any{"refresh_token": renewed.body["refresh_token"]}), http.StatusNoContent)
+	for _, token := range []string{before, renewed.body["access_token"].(string)} {
+		expect(t, e.do(http.MethodGet, "/api/v1/auth/me", token, nil), http.StatusUnauthorized)
 	}
 }
 

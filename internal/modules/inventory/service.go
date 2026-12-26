@@ -69,6 +69,7 @@ var (
 	ErrUnknownProperty   = apperr.New(apperr.KindValidation, "Esa propiedad no existe.")
 	ErrSameWarehouse     = apperr.New(apperr.KindValidation, "Elige una bodega de destino distinta.")
 	ErrNotEnoughStock    = apperr.New(apperr.KindValidation, "No hay suficiente existencia para ese movimiento.")
+	ErrNotEnoughRestock  = apperr.New(apperr.KindValidation, "No hay suficiente existencia en bodega para surtir esta solicitud.")
 	ErrNotEnoughCustody  = apperr.New(apperr.KindValidation, "No tienes esa cantidad en custodia.")
 	ErrNoteRequired      = apperr.New(apperr.KindValidation, "Escribe el motivo del ajuste.")
 	ErrInvalidQuantity   = apperr.New(apperr.KindValidation, "La cantidad no es válida.")

@@ -191,6 +191,48 @@ func TestTaskScopeAndLifecycle(t *testing.T) {
 	expect(t, o.do(http.MethodPatch, "/api/v1/inventory/discrepancies/"+disc[0].(map[string]any)["id"].(string), o.admin,
 		map[string]any{"status": "justified", "note": "Se manchó y se tiró"}), http.StatusNoContent)
 
+	// Reposicion: aprobar no mueve nada; surtir saca de la central y deja lo
+	// pedido en custodia de quien lo pidio. Si algo no alcanza, no sale nada.
+	restock := func(towels, soaps int) string {
+		r := o.do(http.MethodPost, "/api/v1/inventory/restock-requests", o.cleaner, map[string]any{
+			"items": []map[string]any{{"item_id": towelID, "quantity": towels}, {"item_id": soapID, "quantity": soaps}},
+		})
+		expect(t, r, http.StatusCreated)
+		return r.body["id"].(string)
+	}
+	decide := func(id, status string, want int) {
+		t.Helper()
+		expect(t, o.do(http.MethodPatch, "/api/v1/inventory/restock-requests/"+id, o.admin, map[string]any{"status": status}), want)
+	}
+	stock := func(wantTowels, wantSoaps float64, wantCustody int) {
+		t.Helper()
+		ov := o.do(http.MethodGet, "/api/v1/inventory/overview", o.admin, nil)
+		expect(t, ov, http.StatusOK)
+		got := map[string]float64{}
+		for _, it := range ov.body["items"].([]any) {
+			m := it.(map[string]any)
+			got[m["id"].(string)] = m["total"].(float64)
+		}
+		if got[towelID] != wantTowels || got[soapID] != wantSoaps || len(ov.body["custody"].([]any)) != wantCustody {
+			t.Errorf("existencias %v, custodia %v; se esperaba %v, %v y %d", got, ov.body["custody"], wantTowels, wantSoaps, wantCustody)
+		}
+	}
+	tooMany := restock(2, 50)
+	decide(tooMany, "fulfilled", http.StatusUnprocessableEntity)
+	stock(9, 7, 0)
+	decide(tooMany, "rejected", http.StatusNoContent)
+	fair := restock(2, 3)
+	decide(fair, "approved", http.StatusNoContent)
+	stock(9, 7, 0)
+	decide(fair, "fulfilled", http.StatusNoContent)
+	stock(7, 4, 2)
+	decide(fair, "fulfilled", http.StatusUnprocessableEntity)
+	stock(7, 4, 2)
+	for _, it := range []string{towelID, soapID} {
+		expect(t, o.do(http.MethodPost, "/api/v1/inventory/custody/"+maria+"/return", o.admin, map[string]any{"item_id": it}), http.StatusNoContent)
+	}
+	stock(9, 7, 0)
+
 	// Devolver exige motivo; validar la deja validada.
 	expect(t, o.do(http.MethodPost, "/api/v1/tasks/"+taskID+"/return", o.super, map[string]any{"note": nil}), http.StatusUnprocessableEntity)
 	val := o.do(http.MethodPost, "/api/v1/tasks/"+taskID+"/validate", o.super, map[string]any{"note": "Bien"})

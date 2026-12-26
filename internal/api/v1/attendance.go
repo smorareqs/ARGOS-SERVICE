@@ -141,7 +141,7 @@ func registerMetrics(v1 huma.API, svc *metrics.Service, guard *api.Guard) {
 	huma.Register(grp, huma.Operation{
 		OperationID: "metrics-board", Method: http.MethodGet, Path: "/metrics/board", Summary: "Tablero de desempeño",
 		Description: "Limpiezas por dia, por persona y por propiedad. El propietario ve solo sus propiedades.",
-		Middlewares: guard.RequirePermission(authz.MetricsAll),
+		Middlewares: guard.RequireAnyPermission(authz.MetricsTeam, authz.MetricsAll),
 	}, authed(func(ctx context.Context, p auth.Principal, in *metricsRangeInput) (*metricsBoardOutput, error) {
 		out, err := svc.Board(ctx, p.Actor(), in.Range)
 		return &metricsBoardOutput{Body: out}, err
@@ -172,7 +172,7 @@ func registerMetrics(v1 huma.API, svc *metrics.Service, guard *api.Guard) {
 	}))
 	huma.Register(grp, huma.Operation{
 		OperationID: "list-goals", Method: http.MethodGet, Path: "/metrics/goals", Summary: "Metas",
-		Middlewares: guard.RequireAnyPermission(authz.MetricsAll, authz.HRPayrollManage),
+		Middlewares: guard.RequireAnyPermission(authz.MetricsTeam, authz.MetricsAll, authz.HRPayrollManage),
 	}, authed(func(ctx context.Context, _ auth.Principal, in *goalsInput) (*goalsOutput, error) {
 		out, err := svc.Goals(ctx, in.All)
 		return &goalsOutput{Body: out}, err

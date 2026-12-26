@@ -193,7 +193,7 @@ func registerInventory(v1 huma.API, svc *inventory.Service, guard *api.Guard) {
 	}))
 	huma.Register(grp, huma.Operation{
 		OperationID: "update-restock-request", Method: http.MethodPatch, Path: "/inventory/restock-requests/{request_id}",
-		Summary: "Resolver una solicitud", Description: "status: approved, rejected o fulfilled.",
+		Summary: "Resolver una solicitud", Description: "status: approved, rejected o fulfilled. fulfilled saca lo pedido de la bodega y lo deja en custodia de quien lo pidio; 422 si no alcanza.",
 		DefaultStatus: http.StatusNoContent, Middlewares: manage,
 		Errors: []int{http.StatusNotFound, http.StatusUnprocessableEntity},
 	}, authed(func(ctx context.Context, p auth.Principal, in *restockDecisionInput) (*struct{}, error) {

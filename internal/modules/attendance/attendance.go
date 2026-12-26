@@ -608,7 +608,7 @@ func (s *Service) Autoclose(ctx context.Context, q database.Querier, tenantID uu
 			Recipients: holders, Type: notifications.TypeAttendanceAutoclosed,
 			Title: r.EmployeeName + " no marcó salida",
 			Body:  fmt.Sprintf("Su entrada del %s se cerró sola a las 16 horas. Corrige la hora de salida.", r.Date),
-			Route: "/rrhh/asistencia?empleado=" + r.EmployeeID.String(), AppRoute: "/alerts",
+			Route: "/rrhh?tab=asistencia&marca=" + r.EmployeeID.String() + "%7C" + r.Date, AppRoute: "/alerts",
 			Data:     map[string]any{"attendance_id": id.String(), "employee_id": r.EmployeeID.String()},
 			Channels: []string{notifications.ChannelInApp, notifications.ChannelPush},
 		}); err != nil {
