@@ -71,9 +71,10 @@ func Publish(ctx context.Context, q database.Querier, tenantID uuid.UUID, users 
 }
 
 type client struct {
-	tenant uuid.UUID
-	user   uuid.UUID
-	send   chan Message
+	tenant  uuid.UUID
+	user    uuid.UUID
+	session uuid.UUID
+	send    chan Message
 }
 
 // Hub mantiene los sockets abiertos de este proceso.
@@ -201,7 +202,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer conn.CloseNow()
 
-	c := &client{tenant: p.Membership.TenantID, user: p.User.ID, send: make(chan Message, 32)}
+	c := &client{tenant: p.Membership.TenantID, user: p.User.ID, session: p.SessionID, send: make(chan Message, 32)}
 	h.add(c)
 	defer h.remove(c)
 
@@ -216,10 +217,18 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case <-ctx.Done():
 			return
 		case msg := <-c.send:
+			if !h.open(ctx, c) {
+				_ = conn.Close(websocket.StatusPolicyViolation, "sesion cerrada")
+				return
+			}
 			if err := write(ctx, conn, msg); err != nil {
 				return
 			}
 		case <-ping.C:
+			if !h.open(ctx, c) {
+				_ = conn.Close(websocket.StatusPolicyViolation, "sesion cerrada")
+				return
+			}
 			pctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 			err := conn.Ping(pctx)
 			cancel()
@@ -228,6 +237,16 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+}
+
+// open comprueba que la sesion del socket siga abierta: si la cerraron desde
+// otro dispositivo no debe recibir ni un aviso mas. Ante un fallo de la base
+// tambien se cierra; el cliente se reconecta solo.
+func (h *Hub) open(ctx context.Context, c *client) bool {
+	cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	ok, err := h.auth.SessionOpen(cctx, c.session)
+	return err == nil && ok
 }
 
 func write(ctx context.Context, conn *websocket.Conn, msg Message) error {

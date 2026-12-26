@@ -46,23 +46,28 @@ func TOTPURI(issuer, account, secret string) string {
 	return "otpauth://totp/" + label + "?" + q.Encode()
 }
 
-// VerifyTOTP indica si code es valido para secret en el instante now.
-func VerifyTOTP(secret, code string, now time.Time) bool {
+// MatchTOTP devuelve el paso de 30 s al que corresponde code (0 y false si no
+// es valido en el instante now). Quien lo acepta debe guardar ese paso y
+// rechazar los que no sean posteriores: el codigo es de un solo uso (RFC 6238
+// §5.2).
+func MatchTOTP(secret, code string, now time.Time) (int64, bool) {
 	code = strings.ReplaceAll(strings.TrimSpace(code), " ", "")
 	if len(code) != totpDigits {
-		return false
+		return 0, false
 	}
 	key, err := totpEncoding.DecodeString(strings.ToUpper(strings.TrimSpace(secret)))
 	if err != nil {
-		return false
+		return 0, false
 	}
 	step := now.Unix() / totpPeriod
-	ok := 0
+	matched, ok := int64(0), false
 	for d := int64(-totpSkew); d <= totpSkew; d++ {
 		// Se comparan todos los pasos para no filtrar cual coincidio por tiempo.
-		ok |= subtle.ConstantTimeCompare([]byte(hotp(key, step+d)), []byte(code))
+		if subtle.ConstantTimeCompare([]byte(hotp(key, step+d)), []byte(code)) == 1 {
+			matched, ok = step+d, true
+		}
 	}
-	return ok == 1
+	return matched, ok
 }
 
 // TOTPCode calcula el codigo vigente (lo usan las pruebas).

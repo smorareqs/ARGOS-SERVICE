@@ -211,20 +211,33 @@ func (s *Service) checkCredentials(ctx context.Context, in LoginRequest, ip stri
 		return nil, ErrInactiveUser
 	}
 	if user.TOTPEnabled {
-		if strings.TrimSpace(in.TOTPCode) == "" {
-			return nil, ErrTOTPRequired
-		}
-		ok, err := s.verifyTOTP(ctx, user.ID, in.TOTPCode)
-		if err != nil {
+		if err := s.loginTOTP(ctx, user.ID, in.TOTPCode, key); err != nil {
 			return nil, err
-		}
-		if !ok {
-			s.limiter.fail(key)
-			return nil, ErrInvalidTOTP
 		}
 	}
 	s.limiter.reset(key)
 	return user, nil
+}
+
+// loginTOTP pide y gasta el codigo al entrar. Solo un codigo incorrecto cuenta
+// como intento fallido: uno repetido no ayuda a adivinar el siguiente.
+func (s *Service) loginTOTP(ctx context.Context, userID uuid.UUID, code, key string) error {
+	if strings.TrimSpace(code) == "" {
+		return ErrTOTPRequired
+	}
+	res, err := database.InTxValue(ctx, s.db, func(q database.Querier) (totpResult, error) {
+		return s.useTOTP(ctx, NewRepository(q), userID, code)
+	})
+	switch {
+	case err != nil:
+		return err
+	case res == totpReused:
+		return ErrTOTPReused
+	case res != totpAccepted:
+		s.limiter.fail(key)
+		return ErrInvalidTOTP
+	}
+	return nil
 }
 
 // SelectTenant abre (tras el login) o cambia (con sesion abierta) la empresa
@@ -459,14 +472,22 @@ func (s *Service) Me(ctx context.Context, p Principal) (MeResponse, error) {
 }
 
 // ResolvePrincipal valida un access token y carga quien hace la peticion. Un
-// token deja de valer si el usuario se desactiva, pierde la membresia, el
-// tenant se desactiva o cambian los permisos de su rol (claim pv).
+// token deja de valer en cuanto se cierra su sesion, si el usuario se
+// desactiva, pierde la membresia, el tenant se desactiva o cambian los permisos
+// de su rol (claim pv).
 func (s *Service) ResolvePrincipal(ctx context.Context, token string) (Principal, error) {
 	claims, err := s.parseAccess(token)
 	if err != nil {
 		return Principal{}, err
 	}
 	return database.InTxValue(ctx, s.db, func(q database.Querier) (Principal, error) {
+		open, err := NewRepository(q).FamilyActive(ctx, claims.session)
+		if err != nil {
+			return Principal{}, err
+		}
+		if !open {
+			return Principal{}, ErrInvalidToken
+		}
 		user, err := activeUser(ctx, q, claims.user)
 		if err != nil {
 			return Principal{}, err
@@ -495,6 +516,14 @@ func (s *Service) ResolvePrincipal(ctx context.Context, token string) (Principal
 		}
 		p.Membership = m
 		return p, nil
+	})
+}
+
+// SessionOpen indica si la sesion sigue abierta. Lo usan las conexiones largas
+// (WebSocket), que solo pasan por ResolvePrincipal al conectarse.
+func (s *Service) SessionOpen(ctx context.Context, session uuid.UUID) (bool, error) {
+	return database.InTxValue(ctx, s.db, func(q database.Querier) (bool, error) {
+		return NewRepository(q).FamilyActive(ctx, session)
 	})
 }
 
