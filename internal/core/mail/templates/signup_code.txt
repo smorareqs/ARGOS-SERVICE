@@ -1,0 +1,8 @@
+{{define "subject"}}{{.Code}} es tu código de ARGOS{{end}}
+{{define "text"}}Hola {{.Name}}, escribe este código para crear la cuenta de {{.Company}} y empezar tus {{.TrialDays}} días de prueba:
+
+{{.Code}}
+
+Sirve una sola vez y vence en {{.Minutes}} minutos.
+
+Si no lo pediste tú, ignora este correo: no se crea ninguna cuenta.{{end}}

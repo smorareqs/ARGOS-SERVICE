@@ -1,0 +1,9 @@
+{{define "subject"}}Ya tienes una cuenta en ARGOS{{end}}
+{{define "text"}}Alguien intentó crear una cuenta de ARGOS con este correo, que ya tiene una. Si fuiste tú, entra con tu contraseña de siempre.
+
+Si no la recuerdas, puedes restablecerla desde la misma pantalla.
+
+Iniciar sesión:
+{{.Link}}
+
+Si no fuiste tú, ignora este correo: tu cuenta no cambia.{{end}}

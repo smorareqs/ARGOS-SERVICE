@@ -11413,6 +11413,69 @@ components:
           pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
           type: string
       type: object
+    SignupRequest:
+      additionalProperties: true
+      properties:
+        company:
+          description: Nombre de la empresa; se puede cambiar después en Configuración.
+          maxLength: 120
+          minLength: 2
+          type: string
+        email:
+          maxLength: 254
+          minLength: 3
+          type: string
+        full_name:
+          maxLength: 120
+          minLength: 2
+          type: string
+        password:
+          maxLength: 128
+          minLength: 8
+          type: string
+        plan_key:
+          description: Plan que se prueba (inicio, operacion o completo). Por defecto operacion.
+          maxLength: 32
+          type: string
+        timezone:
+          description: Zona horaria del dispositivo (IANA). Una desconocida se ignora.
+          maxLength: 64
+          type: string
+      required:
+        - full_name
+        - company
+        - email
+        - password
+      type: object
+    SignupStarted:
+      additionalProperties: false
+      properties:
+        expires_at:
+          description: Hasta cuándo sirve el código.
+          format: date-time
+          type: string
+        id:
+          description: Identifica el registro al confirmar el código.
+          format: uuid
+          type: string
+      required:
+        - id
+        - expires_at
+      type: object
+    SignupVerification:
+      additionalProperties: true
+      properties:
+        code:
+          description: Los 6 dígitos del correo.
+          maxLength: 12
+          minLength: 1
+          type: string
+        device:
+          $ref: "#/components/schemas/Device"
+      required:
+        - code
+        - device
+      type: object
     Sources:
       additionalProperties: false
       properties:
@@ -22816,6 +22879,95 @@ paths:
       security:
         - apiKey: []
       summary: Reserva desde el sitio web
+      tags:
+        - publico
+  /api/v1/public/signups:
+    post:
+      description: "Desde la página pública, sin sesión. Guarda los datos y manda un código de 6 dígitos al correo (sirve 15 minutos y 5 intentos). Para otro código se repite la llamada: la respuesta trae un id nuevo. La respuesta es la misma si el correo ya tiene cuenta; en ese caso el correo invita a iniciar sesión. El correo sale en el idioma de Accept-Language."
+      operationId: start-signup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignupRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignupStarted"
+          description: Created
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: "Crear cuenta: pedir el código"
+      tags:
+        - publico
+  /api/v1/public/signups/{id}/verify:
+    post:
+      description: "Con el código correcto crea la cuenta y la empresa con 15 días de prueba, y abre la sesión como administrador. Responde como el login. 404 si el código venció, ya se usó o tuvo demasiados intentos: hay que pedir otro."
+      operationId: verify-signup
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignupVerification"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionResponse"
+          description: OK
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: "Crear cuenta: confirmar el código"
       tags:
         - publico
   /api/v1/reservations:

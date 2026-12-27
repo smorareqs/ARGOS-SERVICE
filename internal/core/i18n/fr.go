@@ -831,6 +831,10 @@ var fr = map[string]string{ //nolint:gosec // G101: "mot de passe" es texto, no 
 
 	// demorequests
 	"Estamos recibiendo muchas solicitudes. Intenta de nuevo en unos minutos.": "Nous recevons beaucoup de demandes. Réessayez dans quelques minutes.",
+	"Pediste demasiados códigos. Espera un rato e inténtalo de nuevo.":         "Vous avez demandé trop de codes. Patientez un moment et réessayez.",
+	"El código no es correcto. Usa el del último correo que te enviamos.":      "Le code n'est pas correct. Utilisez celui du dernier e-mail que nous vous avons envoyé.",
+	"Este código ya no sirve. Pide uno nuevo.":                                 "Ce code n'est plus valable. Demandez-en un nouveau.",
+	"Ese plan ya no está disponible. Elige otro.":                              "Ce forfait n'est plus disponible. Choisissez-en un autre.",
 	"Escribe tu nombre y el de tu empresa.":                                    "Saisissez votre nom et celui de votre entreprise.",
 
 	// billing (cobros)

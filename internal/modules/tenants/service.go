@@ -4,11 +4,14 @@ import (
 	"context"
 	"log/slog"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/smorareqs/argos-service/internal/core/database"
 	"github.com/smorareqs/argos-service/internal/core/migrate"
@@ -80,44 +83,105 @@ func (s *Service) CreateTenant(ctx context.Context, in TenantCreate) (Tenant, er
 // (membresia o invitacion) y bitacora de plataforma. Si cualquier paso falla
 // no queda nada (fase01.md §3.2).
 func (s *Service) CreateTenantBy(ctx context.Context, actor *uuid.UUID, in TenantCreate) (Tenant, error) {
-	in, err := validCreate(in)
-	if err != nil {
-		return Tenant{}, err
-	}
 	tenant, err := database.InTxValue(ctx, s.db, func(q database.Querier) (Tenant, error) {
-		tenant, err := s.provision(ctx, q, in)
-		if err != nil {
+		if err := s.LockCreation(ctx, q); err != nil {
 			return Tenant{}, err
 		}
-		admin, err := s.addAdmin(ctx, q, tenant.ID, actor, in.AdminEmail)
-		if err != nil {
-			return Tenant{}, err
-		}
-		if s.billing != nil {
-			if err := s.billing.EnsureSubscription(ctx, q, tenant.ID, in.PlanKey, in.TrialDays); err != nil {
-				return Tenant{}, err
-			}
-			if err := s.billing.CheckFeatures(ctx, q, tenant.ID, tenant.Features); err != nil {
-				return Tenant{}, err
-			}
-		}
-		meta := map[string]any{"slug": tenant.Slug, "name": tenant.Name, "features": tenant.Features}
-		if in.AdminEmail != "" {
-			meta["admin_email"], meta["admin"] = in.AdminEmail, admin
-		}
-		if err := audit.RecordPlatform(ctx, q, audit.PlatformEntry{
-			Actor: actor, TenantID: &tenant.ID, Action: "tenant.created", Entity: "tenant", EntityID: &tenant.ID,
-			Metadata: meta,
-		}); err != nil {
-			return Tenant{}, err
-		}
-		return tenant, nil
+		return s.CreateTx(ctx, q, actor, in)
 	})
 	if err != nil {
 		return Tenant{}, err
 	}
 	s.log.InfoContext(ctx, "Tenant creado", "tenant_id", tenant.ID, "slug", tenant.Slug)
 	return tenant, nil
+}
+
+// LockCreation hace que las altas pasen de una en una, hasta el fin de q. Va
+// antes de cualquier escritura: las tablas nuevas referencian a shared.users,
+// asi que dos altas que ya escribieron ahi se interbloquean.
+func (s *Service) LockCreation(ctx context.Context, q database.Querier) error {
+	_, err := q.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('argos.tenant_create'))`)
+	return err
+}
+
+// CreateTx es el alta dentro de la transaccion q (la usa tambien el registro
+// desde la pagina publica), que ya tiene LockCreation. Al terminar q queda en
+// el schema compartido.
+func (s *Service) CreateTx(ctx context.Context, q database.Querier, actor *uuid.UUID, in TenantCreate) (Tenant, error) {
+	in, err := validCreate(in)
+	if err != nil {
+		return Tenant{}, err
+	}
+	tenant, err := s.provision(ctx, q, in)
+	if err != nil {
+		return Tenant{}, err
+	}
+	admin, err := s.addAdmin(ctx, q, tenant.ID, actor, in.AdminEmail)
+	if err != nil {
+		return Tenant{}, err
+	}
+	if s.billing != nil {
+		if err := s.billing.EnsureSubscription(ctx, q, tenant.ID, in.PlanKey, in.TrialDays); err != nil {
+			return Tenant{}, err
+		}
+		if err := s.billing.CheckFeatures(ctx, q, tenant.ID, tenant.Features); err != nil {
+			return Tenant{}, err
+		}
+	}
+	meta := map[string]any{"slug": tenant.Slug, "name": tenant.Name, "features": tenant.Features}
+	if in.AdminEmail != "" {
+		meta["admin_email"], meta["admin"] = in.AdminEmail, admin
+	}
+	if err := audit.RecordPlatform(ctx, q, audit.PlatformEntry{
+		Actor: actor, TenantID: &tenant.ID, Action: "tenant.created", Entity: "tenant", EntityID: &tenant.ID,
+		Metadata: meta,
+	}); err != nil {
+		return Tenant{}, err
+	}
+	return tenant, database.SetSearchPath(ctx, q, database.SharedSchema)
+}
+
+// FreeSlug deriva del nombre de la empresa un identificador libre ("Casas del
+// Lago" = casas_del_lago, o casas_del_lago_2 si ya existe). Con LockCreation,
+// dos registros simultaneos no eligen el mismo.
+func (s *Service) FreeSlug(ctx context.Context, q database.Querier, name string) (string, error) {
+	repo, base := NewRepository(q), slugFrom(name)
+	for n := 1; ; n++ {
+		slug := base
+		if n > 1 {
+			slug = base + "_" + strconv.Itoa(n)
+		}
+		existing, err := repo.GetBySlug(ctx, slug)
+		if err != nil {
+			return "", err
+		}
+		taken, err := repo.SchemaExists(ctx, BuildSchemaName(slug))
+		if err != nil {
+			return "", err
+		}
+		if existing == nil && !taken {
+			return slug, nil
+		}
+	}
+}
+
+// slugFrom pasa un nombre a minusculas sin tildes, con guiones bajos.
+func slugFrom(name string) string {
+	var b strings.Builder
+	for _, r := range norm.NFD.String(strings.ToLower(name)) {
+		switch {
+		case b.Len() >= 44: // deja lugar al sufijo
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			b.WriteRune(r)
+		case unicode.Is(unicode.Mn, r):
+		case b.Len() > 0 && !strings.HasSuffix(b.String(), "_"):
+			b.WriteByte('_')
+		}
+	}
+	if slug := strings.Trim(b.String(), "_"); len(slug) >= slugMinLength {
+		return slug
+	}
+	return "empresa"
 }
 
 // validCreate normaliza y valida el alta (slug, nombre, zona y correo).
@@ -163,6 +227,12 @@ func (s *Service) provision(ctx context.Context, q database.Querier, in TenantCr
 	})
 	if err != nil {
 		return Tenant{}, err
+	}
+	if in.Currency != "" {
+		tenant.Currency = in.Currency
+		if err := repo.SaveSettings(ctx, tenant); err != nil {
+			return Tenant{}, err
+		}
 	}
 	if err := repo.CreateSchema(ctx, schemaName); err != nil {
 		return Tenant{}, err

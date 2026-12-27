@@ -831,6 +831,10 @@ var en = map[string]string{
 
 	// demorequests
 	"Estamos recibiendo muchas solicitudes. Intenta de nuevo en unos minutos.": "We're getting a lot of requests. Try again in a few minutes.",
+	"Pediste demasiados códigos. Espera un rato e inténtalo de nuevo.":         "You asked for too many codes. Wait a while and try again.",
+	"El código no es correcto. Usa el del último correo que te enviamos.":      "That code isn't right. Use the one from the last email we sent you.",
+	"Este código ya no sirve. Pide uno nuevo.":                                 "This code no longer works. Ask for a new one.",
+	"Ese plan ya no está disponible. Elige otro.":                              "That plan is no longer available. Choose another one.",
 	"Escribe tu nombre y el de tu empresa.":                                    "Enter your name and your company's name.",
 
 	// billing (cobros)

@@ -1,0 +1,8 @@
+{{define "subject"}}{{.Code}} is your ARGOS code{{end}}
+{{define "text"}}Hi {{.Name}}, enter this code to create the {{.Company}} account and start your {{.TrialDays}}-day trial:
+
+{{.Code}}
+
+It works only once and expires in {{.Minutes}} minutes.
+
+If you didn't ask for this, ignore this email: no account will be created.{{end}}

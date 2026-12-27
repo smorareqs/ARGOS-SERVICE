@@ -5,9 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -99,6 +101,21 @@ func (b *S3) EnsureBucket(ctx context.Context, origins []string) error {
 	return nil
 }
 
+// steadySigner firma con la hora redondeada hacia abajo a window: dentro de la
+// misma ventana y con las mismas credenciales, la URL es la misma.
+type steadySigner struct {
+	s3.HTTPPresignerV4
+	window time.Duration
+}
+
+// PresignHTTP implementa s3.HTTPPresignerV4.
+func (p steadySigner) PresignHTTP(
+	ctx context.Context, creds aws.Credentials, r *http.Request, payloadHash, service, region string,
+	at time.Time, optFns ...func(*v4.SignerOptions),
+) (string, http.Header, error) {
+	return p.HTTPPresignerV4.PresignHTTP(ctx, creds, r, payloadHash, service, region, at.Truncate(p.window), optFns...)
+}
+
 // PresignPut implementa Backend. Content-Type y Content-Length van firmados:
 // S3 rechaza un archivo de otro tipo o tamano.
 func (b *S3) PresignPut(ctx context.Context, key, contentType string, size int64, ttl time.Duration) (Upload, error) {
@@ -112,10 +129,19 @@ func (b *S3) PresignPut(ctx context.Context, key, contentType string, size int64
 	return Upload{URL: req.URL, Method: req.Method, Headers: headers, ExpiresAt: time.Now().Add(ttl)}, nil
 }
 
-// PresignGet implementa Backend.
+// PresignGet implementa Backend. Las URLs de una hora o mas (logos y fotos que
+// salen en pantalla) se repiten durante medio plazo y llevan Cache-Control: si
+// la firma cambiara en cada respuesta, el navegador bajaria la misma imagen cada
+// vez. Nunca duran mas que ttl; las mas cortas (documentos) se firman al momento
+// y no se guardan.
 func (b *S3) PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error) {
-	req, err := b.presign.PresignGetObject(ctx, &s3.GetObjectInput{Bucket: &b.bucket, Key: &key},
-		s3.WithPresignExpires(ttl))
+	in := &s3.GetObjectInput{Bucket: &b.bucket, Key: &key}
+	opts := []func(*s3.PresignOptions){s3.WithPresignExpires(ttl)}
+	if ttl >= time.Hour {
+		in.ResponseCacheControl = aws.String(fmt.Sprintf("private, max-age=%d, immutable", int(ttl.Seconds())))
+		opts = append(opts, func(o *s3.PresignOptions) { o.Presigner = steadySigner{o.Presigner, ttl / 2} })
+	}
+	req, err := b.presign.PresignGetObject(ctx, in, opts...)
 	if err != nil {
 		return "", fmt.Errorf("firmando la descarga: %w", err)
 	}
