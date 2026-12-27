@@ -36,7 +36,7 @@ type MemberRow struct {
 	PropertiesCount int `db:"properties_count"`
 }
 
-const roleColumns = `r.id, r.tenant_id, r.key, r.name, r.description, r.is_system, r.scoped, r.permissions_version,
+const roleColumns = `r.id, r.tenant_id, r.key, r.name, r.description, r.is_system, r.scoped, r.customized, r.permissions_version,
        r.created_at, r.updated_at`
 
 const selectRoleSummary = `SELECT ` + roleColumns + `,
@@ -109,6 +109,12 @@ func (r *Repository) UpdateRole(ctx context.Context, id uuid.UUID, name string, 
 	_, err := r.q.Exec(ctx, `
 		UPDATE shared.roles SET name = $2, description = $3, scoped = $4, updated_at = now() WHERE id = $1`,
 		id, name, description, scoped)
+	return err
+}
+
+// SetCustomized marca si un rol de sistema quedo distinto de como lo trae ARGOS.
+func (r *Repository) SetCustomized(ctx context.Context, id uuid.UUID, customized bool) error {
+	_, err := r.q.Exec(ctx, `UPDATE shared.roles SET customized = $2 WHERE id = $1`, id, customized)
 	return err
 }
 

@@ -12,13 +12,15 @@ import (
 // cada cambio de permisos y viaja en el JWT (`pv`): un token con una version
 // anterior deja de ser valido.
 type Role struct {
-	ID                 uuid.UUID `db:"id"`
-	TenantID           uuid.UUID `db:"tenant_id"`
-	Key                RoleKey   `db:"key"`
-	Name               string    `db:"name"`
-	Description        *string   `db:"description"`
-	IsSystem           bool      `db:"is_system"`
-	Scoped             bool      `db:"scoped"`
+	ID          uuid.UUID `db:"id"`
+	TenantID    uuid.UUID `db:"tenant_id"`
+	Key         RoleKey   `db:"key"`
+	Name        string    `db:"name"`
+	Description *string   `db:"description"`
+	IsSystem    bool      `db:"is_system"`
+	Scoped      bool      `db:"scoped"`
+	// Customized: rol de sistema que la empresa cambio; ya no se sincroniza.
+	Customized         bool      `db:"customized"`
 	PermissionsVersion int       `db:"permissions_version"`
 	CreatedAt          time.Time `db:"created_at"`
 	UpdatedAt          time.Time `db:"updated_at"`

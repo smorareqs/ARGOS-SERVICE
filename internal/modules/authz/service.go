@@ -25,13 +25,17 @@ func NewService(db *database.DB, log *slog.Logger) *Service {
 // SeedSystemRoles deja los roles de sistema del tenant con los permisos
 // de SystemRoles. Opera sobre la transaccion del llamador (el alta de tenant la
 // incluye en su transaccion atomica) y es idempotente: solo reescribe, y sube
-// la version de permisos, de los roles cuyos permisos cambiaron.
+// la version de permisos, de los roles cuyos permisos cambiaron. Los que la
+// empresa ajusto no se tocan.
 func SeedSystemRoles(ctx context.Context, q database.Querier, tenantID uuid.UUID) (changed int, err error) {
 	repo := NewRepository(q)
 	for _, def := range SystemRoles {
 		role, err := repo.UpsertSystemRole(ctx, tenantID, def)
 		if err != nil {
 			return changed, err
+		}
+		if role.Customized {
+			continue
 		}
 		current, err := repo.Permissions(ctx, role.ID)
 		if err != nil {
