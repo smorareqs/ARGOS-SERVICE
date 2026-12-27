@@ -33,13 +33,15 @@ func NewRepository(q database.Querier) *Repository {
 }
 
 // UpsertSystemRole crea el rol de sistema o actualiza su nombre, y devuelve la
-// fila resultante.
+// fila resultante. El que la empresa cambio se queda como ella lo dejo.
 func (r *Repository) UpsertSystemRole(ctx context.Context, tenantID uuid.UUID, def SystemRole) (Role, error) {
 	rows, err := r.q.Query(ctx, `
 		INSERT INTO shared.roles (tenant_id, key, name, is_system, scoped)
 		VALUES ($1, $2, $3, true, $4)
-		ON CONFLICT (tenant_id, key) DO UPDATE SET name = EXCLUDED.name, is_system = true, scoped = EXCLUDED.scoped
-		RETURNING id, tenant_id, key, name, description, is_system, scoped, permissions_version,
+		ON CONFLICT (tenant_id, key) DO UPDATE SET is_system = true,
+		       name = CASE WHEN roles.customized THEN roles.name ELSE EXCLUDED.name END,
+		       scoped = CASE WHEN roles.customized THEN roles.scoped ELSE EXCLUDED.scoped END
+		RETURNING id, tenant_id, key, name, description, is_system, scoped, customized, permissions_version,
 		          created_at, updated_at`,
 		tenantID, def.Key, def.Name, def.Scoped,
 	)
@@ -52,7 +54,8 @@ func (r *Repository) UpsertSystemRole(ctx context.Context, tenantID uuid.UUID, d
 // RoleByKey devuelve el rol del tenant con esa clave o nil.
 func (r *Repository) RoleByKey(ctx context.Context, tenantID uuid.UUID, key RoleKey) (*Role, error) {
 	rows, err := r.q.Query(ctx, `
-		SELECT id, tenant_id, key, name, description, is_system, scoped, permissions_version, created_at, updated_at
+		SELECT id, tenant_id, key, name, description, is_system, scoped, customized, permissions_version,
+		       created_at, updated_at
 		FROM shared.roles WHERE tenant_id = $1 AND key = $2`, tenantID, key)
 	if err != nil {
 		return nil, err

@@ -20,10 +20,11 @@ import (
 // Administracion de roles y miembros de una empresa (fase01.md §3.7:
 // /tenants/{id}/roles y /tenants/{id}/members).
 //
-// Decision (2026-11-21): los roles de sistema son de solo lectura en
-// cada empresa; su matriz la mantiene ARGOS y `migrate up` la sincroniza. Las
-// empresas ajustan permisos creando roles personalizados (p. ej. duplicando
-// uno de sistema).
+// Decision (2026-12-27, cambia la del 2026-11-21): cada empresa ajusta tambien
+// los roles de sistema, sin pedirselo a ARGOS. El que cambia queda marcado
+// (customized), `migrate up` deja de sincronizarlo y se puede devolver a como
+// venia (ResetRole). Administrador no se toca: siempre puede todo, asi ninguna
+// empresa se queda sin quien la maneje.
 
 // RoleRead es un rol en la administracion de la empresa.
 type RoleRead struct {
@@ -31,7 +32,8 @@ type RoleRead struct {
 	Key         RoleKey      `json:"key"`
 	Name        string       `json:"name" i18n:"text"`
 	Description *string      `json:"description" i18n:"text" nullable:"true"`
-	IsSystem    bool         `json:"is_system"`
+	IsSystem    bool         `json:"is_system" doc:"true si lo trae ARGOS: se ajusta (menos admin) pero no se borra."`
+	Customized  bool         `json:"customized" doc:"true si la empresa cambio un rol que trae ARGOS. Se deshace con POST /roles/{role_id}/reset."`
 	Scoped      bool         `json:"scoped" doc:"true si solo ve sus propiedades asignadas o propias."`
 	Members     int          `json:"members"`
 	Permissions []Permission `json:"permissions"`
@@ -168,8 +170,9 @@ func (s *Service) CreateRole(ctx context.Context, actor Actor, tenantID uuid.UUI
 	})
 }
 
-// UpdateRole edita un rol personalizado. Cambiar permisos sube su version: los
-// access tokens de quienes lo tienen dejan de valer en la siguiente peticion.
+// UpdateRole edita un rol, propio o de los que trae ARGOS (menos
+// Administrador). Cambiar permisos sube su version: los access tokens de
+// quienes lo tienen dejan de valer en la siguiente peticion.
 func (s *Service) UpdateRole(ctx context.Context, actor Actor, tenantID, roleID uuid.UUID, in RoleUpdate) (RoleRead, error) {
 	return database.InTxValue(ctx, s.db, func(q database.Querier) (RoleRead, error) {
 		repo := NewRepository(q)
@@ -180,25 +183,88 @@ func (s *Service) UpdateRole(ctx context.Context, actor Actor, tenantID, roleID 
 		if role == nil || role.Key == RoleGuest {
 			return RoleRead{}, ErrRoleNotFound
 		}
-		if role.IsSystem {
-			return RoleRead{}, ErrSystemRoleLocked
+		if role.Key == RoleAdmin {
+			return RoleRead{}, ErrAdminRoleLocked
 		}
-		before := map[string]any{"name": role.Name, "permissions": role.Permissions, "scoped": role.Scoped}
 		if err := applyRoleUpdate(ctx, repo, actor, *role, in); err != nil {
 			return RoleRead{}, err
 		}
-		updated, err := repo.RoleSummaryByID(ctx, tenantID, roleID)
+		return finishRoleChange(ctx, q, actor, *role, "role.updated")
+	})
+}
+
+// ResetRole devuelve un rol de los que trae ARGOS a como venia: nombre,
+// descripcion, alcance y permisos.
+func (s *Service) ResetRole(ctx context.Context, actor Actor, tenantID, roleID uuid.UUID) (RoleRead, error) {
+	return database.InTxValue(ctx, s.db, func(q database.Querier) (RoleRead, error) {
+		repo := NewRepository(q)
+		role, err := repo.RoleSummaryByID(ctx, tenantID, roleID)
 		if err != nil {
 			return RoleRead{}, err
 		}
-		if err := audit.Record(ctx, q, audit.Entry{
-			Actor: &actor.UserID, Action: "role.updated", Entity: "role", EntityID: &roleID,
-			Before: before, After: map[string]any{"name": updated.Name, "permissions": updated.Permissions, "scoped": updated.Scoped},
-		}); err != nil {
+		if role == nil || role.Key == RoleGuest {
+			return RoleRead{}, ErrRoleNotFound
+		}
+		def, ok := SystemRoleByKey(role.Key)
+		if !role.IsSystem || !ok {
+			return RoleRead{}, ErrNotSystemRole
+		}
+		if def.matches(*role) {
+			return newRoleRead(*role), nil
+		}
+		if !actor.CanGrantRole(def.Permissions, def.Scoped) {
+			return RoleRead{}, ErrCannotGrant
+		}
+		if err := restoreRole(ctx, repo, *role, def); err != nil {
 			return RoleRead{}, err
 		}
-		return newRoleRead(*updated), nil
+		return finishRoleChange(ctx, q, actor, *role, "role.reset")
 	})
+}
+
+// restoreRole escribe en un rol de sistema lo que trae ARGOS.
+func restoreRole(ctx context.Context, repo *Repository, role RoleSummary, def SystemRole) error {
+	taken, err := repo.RoleNameExists(ctx, role.TenantID, def.Name, &role.ID)
+	if err != nil {
+		return err
+	}
+	if taken {
+		return ErrDefaultNameTaken
+	}
+	if err := repo.UpdateRole(ctx, role.ID, def.Name, nil, def.Scoped); err != nil {
+		return err
+	}
+	if samePermissions(role.Permissions, def.Permissions) {
+		return nil
+	}
+	return repo.ReplacePermissions(ctx, role.ID, def.Permissions)
+}
+
+// finishRoleChange marca si un rol de sistema quedo distinto de como lo trae
+// ARGOS, deja el cambio en la bitacora y devuelve el rol como quedo.
+func finishRoleChange(ctx context.Context, q database.Querier, actor Actor, before RoleSummary, action string) (RoleRead, error) {
+	repo := NewRepository(q)
+	after, err := repo.RoleSummaryByID(ctx, before.TenantID, before.ID)
+	if err != nil {
+		return RoleRead{}, err
+	}
+	if def, ok := SystemRoleByKey(after.Key); ok && after.IsSystem {
+		if customized := !def.matches(*after); customized != after.Customized {
+			if err := repo.SetCustomized(ctx, after.ID, customized); err != nil {
+				return RoleRead{}, err
+			}
+			after.Customized = customized
+		}
+	}
+	state := func(r RoleSummary) map[string]any {
+		return map[string]any{"name": r.Name, "permissions": r.Permissions, "scoped": r.Scoped}
+	}
+	if err := audit.Record(ctx, q, audit.Entry{
+		Actor: &actor.UserID, Action: action, Entity: "role", EntityID: &after.ID, Before: state(before), After: state(*after),
+	}); err != nil {
+		return RoleRead{}, err
+	}
+	return newRoleRead(*after), nil
 }
 
 // DeleteRole borra un rol personalizado sin personas ni invitaciones.
@@ -213,7 +279,7 @@ func (s *Service) DeleteRole(ctx context.Context, actor Actor, tenantID, roleID 
 			return ErrRoleNotFound
 		}
 		if role.IsSystem {
-			return ErrSystemRoleLocked
+			return ErrSystemRoleKept
 		}
 		pending, err := repo.PendingInvitationsWithRole(ctx, roleID)
 		if err != nil {
@@ -367,8 +433,7 @@ func (s *Service) RevokeMemberSessions(ctx context.Context, actor Actor, tenantI
 	})
 }
 
-// applyRoleUpdate guarda nombre, descripcion y permisos de un rol
-// personalizado.
+// applyRoleUpdate guarda nombre, descripcion, alcance y permisos de un rol.
 func applyRoleUpdate(ctx context.Context, repo *Repository, actor Actor, role RoleSummary, in RoleUpdate) error {
 	name, description := role.Name, role.Description
 	l := i18n.From(ctx)
@@ -489,7 +554,7 @@ func newRoleRead(r RoleSummary) RoleRead {
 	}
 	return RoleRead{
 		ID: r.ID, Key: r.Key, Name: r.Name, Description: r.Description, IsSystem: r.IsSystem,
-		Scoped: r.Scoped, Members: r.Members, Permissions: perms,
+		Customized: r.Customized, Scoped: r.Scoped, Members: r.Members, Permissions: perms,
 	}
 }
 

@@ -138,9 +138,10 @@ El código y la base de datos siguen en español; **se traduce al salir**. Así 
 * Todo endpoint bajo `/api/v1` excepto `auth/*`, `health` y `public/*` declara
   `Middlewares: guard.RequirePermission(...)` (o su grupo lo aplica con `UseMiddleware`).
   La administración de la plataforma usa `guard.RequirePlatformAdmin()`.
-* El catálogo de permisos y la matriz de los siete roles de sistema viven solo en
+* El catálogo de permisos y la matriz de los roles de sistema viven solo en
   `internal/modules/authz` (`permissions.go`, `default_roles.go`). `argos migrate up` los
-  sincroniza con todos los tenants después de migrar; nunca se escriben en SQL.
+  sincroniza con todos los tenants después de migrar; nunca se escriben en SQL. Un rol que la
+  empresa ajustó (`roles.customized`) no se sincroniza; `admin` no se puede ajustar.
 * Todo repositorio de tenant recibe `scope` y lo aplica en `WHERE`; un `GetByID` fuera del
   scope devuelve `nil` (el endpoint responde 404).
 * Está prohibido construir claves S3 fuera de `storage.Service.BuildKey(tenantID, ...)`.

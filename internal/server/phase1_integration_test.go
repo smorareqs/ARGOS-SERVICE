@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/smorareqs/argos-service/internal/core/security"
 	"github.com/smorareqs/argos-service/internal/core/storage"
 	"github.com/smorareqs/argos-service/internal/modules/authz"
+	"github.com/smorareqs/argos-service/internal/testutil"
 )
 
 // Pruebas de la fase 1 completa: aislamiento entre empresas y roles
@@ -491,6 +493,94 @@ func TestCustomRoles(t *testing.T) {
 
 	expect(t, e.do(http.MethodPatch, e.tenantPath(a, "/members/"+jorgeID+"/role"), admin, map[string]any{"role_key": "supervisor"}), http.StatusOK)
 	expect(t, e.do(http.MethodDelete, e.tenantPath(a, "/roles/"+roleID), admin, nil), http.StatusNoContent)
+}
+
+// Los roles que trae ARGOS se ajustan en cada empresa, menos Administrador, y
+// se devuelven a como venian; un despliegue no pisa lo que cambio la empresa.
+func TestBaseRoles(t *testing.T) {
+	e := setup(t)
+	a, b := e.tenant("garrent", "Garrent"), e.tenant("costa", "Costa Limpia")
+	e.member("ana@garrent.gt", map[uuid.UUID]authz.RoleKey{a: authz.RoleAdmin})
+	e.member("bea@costa.gt", map[uuid.UUID]authz.RoleKey{b: authz.RoleAdmin})
+	e.member("jorge@garrent.gt", map[uuid.UUID]authz.RoleKey{a: authz.RoleSupervisor})
+	admin, _ := e.session("ana@garrent.gt")
+	other, _ := e.session("bea@costa.gt")
+	jorge, _ := e.session("jorge@garrent.gt")
+
+	role := func(tenant uuid.UUID, token string, key authz.RoleKey) map[string]any {
+		t.Helper()
+		for _, r := range e.do(http.MethodGet, e.tenantPath(tenant, "/roles"), token, nil).body["items"].([]any) {
+			if row := r.(map[string]any); row["key"] == string(key) {
+				return row
+			}
+		}
+		t.Fatalf("no esta el rol %s", key)
+		return nil
+	}
+	path := func(key authz.RoleKey, rest string) string {
+		return e.tenantPath(a, "/roles/"+role(a, admin, key)["id"].(string)+rest)
+	}
+	sync := func() {
+		t.Helper()
+		if err := authz.NewService(testDB, testutil.Logger).SyncAllTenants(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	original := role(a, admin, authz.RoleSupervisor)
+
+	// Administrador no se toca, y los de base no se borran.
+	expect(t, e.do(http.MethodPatch, path(authz.RoleAdmin, ""), admin, map[string]any{"permissions": []string{"tasks.read"}}), http.StatusUnprocessableEntity)
+	expect(t, e.do(http.MethodDelete, path(authz.RoleSecurity, ""), admin, nil), http.StatusUnprocessableEntity)
+	// Sin roles.manage no se cambia nada, ni el rol propio.
+	expect(t, e.do(http.MethodPatch, path(authz.RoleSupervisor, ""), jorge, map[string]any{"name": "Yo mando"}), http.StatusForbidden)
+	expect(t, e.do(http.MethodPost, path(authz.RoleSupervisor, "/reset"), jorge, nil), http.StatusForbidden)
+
+	edited := e.do(http.MethodPatch, path(authz.RoleSupervisor, ""), admin, map[string]any{
+		"name": "Encargado", "scoped": true, "permissions": []string{"tasks.read", "tasks.housekeeping", "hr.payroll.manage"},
+	})
+	expect(t, edited, http.StatusOK)
+	if edited.body["customized"] != true || edited.body["is_system"] != true || edited.body["key"] != "supervisor" || edited.body["members"] != 1.0 {
+		t.Errorf("rol ajustado: %v", edited.body)
+	}
+	// Quien lo tiene pierde el acceso anterior de inmediato y entra con el nuevo.
+	expect(t, e.do(http.MethodGet, "/api/v1/auth/me", jorge, nil), http.StatusUnauthorized)
+	jorge, _ = e.session("jorge@garrent.gt")
+	if me := e.do(http.MethodGet, "/api/v1/auth/me", jorge, nil); len(me.body["permissions"].([]any)) != 3 {
+		t.Errorf("permisos nuevos: %v", me.body["permissions"])
+	}
+
+	// El siguiente despliegue respeta el ajuste, y la otra empresa no lo nota.
+	sync()
+	if r := role(a, admin, authz.RoleSupervisor); r["name"] != "Encargado" || r["scoped"] != true || len(r["permissions"].([]any)) != 3 {
+		t.Errorf("el despliegue piso el ajuste: %v", r)
+	}
+	if r := role(b, other, authz.RoleSupervisor); r["customized"] != false || !reflect.DeepEqual(r["permissions"], original["permissions"]) {
+		t.Errorf("cambio en la otra empresa: %v", r)
+	}
+
+	// Volver a como venia no puede dejar dos roles con el mismo nombre.
+	twin := e.do(http.MethodPost, e.tenantPath(a, "/roles"), admin, map[string]any{"name": "Supervisor", "permissions": []string{"tasks.read"}})
+	expect(t, twin, http.StatusCreated)
+	twinPath := e.tenantPath(a, "/roles/"+twin.body["id"].(string))
+	expect(t, e.do(http.MethodPost, twinPath+"/reset", admin, nil), http.StatusUnprocessableEntity)
+	expect(t, e.do(http.MethodPost, path(authz.RoleSupervisor, "/reset"), admin, nil), http.StatusUnprocessableEntity)
+	expect(t, e.do(http.MethodDelete, twinPath, admin, nil), http.StatusNoContent)
+
+	expect(t, e.do(http.MethodPost, path(authz.RoleSupervisor, "/reset"), admin, nil), http.StatusOK)
+	back := role(a, admin, authz.RoleSupervisor)
+	if !reflect.DeepEqual(back, original) {
+		t.Errorf("no volvio a como venia:\n%v\n%v", back, original)
+	}
+
+	// Dejarlo igual a mano tambien cuenta como volver.
+	expect(t, e.do(http.MethodPatch, path(authz.RoleSecurity, ""), admin, map[string]any{"description": "Garita"}), http.StatusOK)
+	if role(a, admin, authz.RoleSecurity)["customized"] != true {
+		t.Error("cambiar la descripcion tambien es ajustarlo")
+	}
+	expect(t, e.do(http.MethodPatch, path(authz.RoleSecurity, ""), admin, map[string]any{"description": ""}), http.StatusOK)
+	if role(a, admin, authz.RoleSecurity)["customized"] != false {
+		t.Error("quedo igual a como venia y sigue marcado")
+	}
 }
 
 // fase01.md §3.10 caso 5 y flujo del logo.

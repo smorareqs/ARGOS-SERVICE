@@ -233,10 +233,21 @@ func registerRoles(grp huma.API, svc *authz.Service, guard *api.Guard) {
 
 	huma.Register(grp, huma.Operation{
 		OperationID: "update-role", Method: http.MethodPatch, Path: "/roles/{role_id}",
-		Summary: "Editar rol personalizado", Description: "Los roles de sistema son de solo lectura (422).",
+		Summary:     "Editar rol",
+		Description: "Cualquiera menos `admin`, que siempre puede todo (422). Un rol de los que trae ARGOS queda con `customized = true`.",
 		Middlewares: guard.RequirePermission(authz.RolesManage), Errors: []int{http.StatusUnprocessableEntity},
 	}, scoped(func(ctx context.Context, p auth.Principal, in *roleUpdateInput) (*roleOutput, error) {
 		out, err := svc.UpdateRole(ctx, actorOf(p), in.TenantID, in.RoleID, in.Body)
+		return &roleOutput{Body: out}, err
+	}))
+
+	huma.Register(grp, huma.Operation{
+		OperationID: "reset-role", Method: http.MethodPost, Path: "/roles/{role_id}/reset",
+		Summary:     "Volver a como venía",
+		Description: "Devuelve un rol de los que trae ARGOS a su nombre, alcance y permisos originales. Quienes lo tienen lo conservan.",
+		Middlewares: guard.RequirePermission(authz.RolesManage), Errors: []int{http.StatusUnprocessableEntity},
+	}, scoped(func(ctx context.Context, p auth.Principal, in *rolePath) (*roleOutput, error) {
+		out, err := svc.ResetRole(ctx, actorOf(p), in.TenantID, in.RoleID)
 		return &roleOutput{Body: out}, err
 	}))
 
