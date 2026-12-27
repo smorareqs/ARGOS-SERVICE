@@ -4,7 +4,7 @@
 #   infra/desplegar.sh infra      solo los recursos de AWS
 #   infra/desplegar.sh backend    solo API y worker
 #   infra/desplegar.sh web        solo la web
-# Requiere AWS CLI con sesion iniciada, Docker (backend) y Node 22 (web). El repo
+# Requiere AWS CLI con sesion iniciada, Go 1.27 o Docker (backend) y Node 22 (web). El repo
 # WEB va al lado de este. La primera vez hay que indicar que IP entra a la base:
 #   DB_IP=1.2.3.4 infra/desplegar.sh
 set -euo pipefail
@@ -47,9 +47,13 @@ if [[ $WHAT =~ ^(todo|backend)$ ]]; then
   VERSION=$(date -u +%Y%m%d%H%M%S)-$(git rev-parse --short HEAD)
   BUCKET=$(output OperationsBucketName)
   mkdir -p tmp/despliegue
-  docker run --rm -v "$ROOT:/src" -w /src -v argos_gomod:/go/pkg/mod -v argos_gobuild:/root/.cache/go-build \
-    -e CGO_ENABLED=0 -e GOOS=linux -e GOARCH=arm64 golang:1.27 \
-    go build -buildvcs=false -trimpath -ldflags="-s -w" -o tmp/despliegue/argos ./cmd/argos
+  BUILD=(go build -buildvcs=false -trimpath -ldflags="-s -w" -o tmp/despliegue/argos ./cmd/argos)
+  if go version 2>/dev/null | grep -q 'go1\.27'; then # sin Docker: gasta mucha menos memoria
+    CGO_ENABLED=0 GOOS=linux GOARCH=arm64 "${BUILD[@]}"
+  else
+    docker run --rm -v "$ROOT:/src" -w /src -v argos_gomod:/go/pkg/mod -v argos_gobuild:/root/.cache/go-build \
+      -e CGO_ENABLED=0 -e GOOS=linux -e GOARCH=arm64 golang:1.27 "${BUILD[@]}"
+  fi
   aws s3 cp --only-show-errors tmp/despliegue/argos "s3://$BUCKET/despliegue/$VERSION/argos"
   aws s3 cp --only-show-errors infra/servidor.sh "s3://$BUCKET/despliegue/$VERSION/servidor.sh"
   CMD=$(aws ssm send-command --instance-ids "$(output ServerId)" --document-name AWS-RunShellScript --comment "ARGOS $VERSION" \
@@ -68,10 +72,11 @@ fi
 if [[ $WHAT =~ ^(todo|web)$ ]]; then
   cd ../WEB
   npx ng build --configuration production
+  node scripts/precarga.mjs
   BUCKET=$(output WebBucketName)
   # Primero los archivos con hash (cache larga) y al final index.html, para que
   # nadie reciba una pagina que apunta a archivos que aun no estan.
-  aws s3 sync dist/argos-web/browser "s3://$BUCKET" --only-show-errors --exclude index.html --exclude '*.js' --exclude '*.css' --cache-control "public,max-age=3600"
+  aws s3 sync dist/argos-web/browser "s3://$BUCKET" --only-show-errors --exclude index.html --exclude '*.js' --exclude '*.css' --cache-control "public,max-age=86400,stale-while-revalidate=2592000"
   aws s3 sync dist/argos-web/browser "s3://$BUCKET" --only-show-errors --exclude '*' --include '*.js' --include '*.css' --cache-control "public,max-age=31536000,immutable"
   aws s3 cp dist/argos-web/browser/index.html "s3://$BUCKET/index.html" --only-show-errors --cache-control "no-cache"
   aws cloudfront create-invalidation --distribution-id "$(output DistributionId)" --paths '/*' --query Invalidation.Status --output text
