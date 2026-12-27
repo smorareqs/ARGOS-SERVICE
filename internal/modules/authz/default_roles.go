@@ -126,6 +126,11 @@ var SystemRoles = []SystemRole{
 	}},
 }
 
+// matches indica si el rol guardado esta igual a como lo trae ARGOS.
+func (d SystemRole) matches(r RoleSummary) bool {
+	return r.Name == d.Name && r.Description == nil && r.Scoped == d.Scoped && samePermissions(r.Permissions, d.Permissions)
+}
+
 // SystemRoleByKey devuelve el rol de sistema con esa clave.
 func SystemRoleByKey(key RoleKey) (SystemRole, bool) {
 	i := slices.IndexFunc(SystemRoles, func(r SystemRole) bool { return r.Key == key })

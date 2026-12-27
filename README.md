@@ -227,7 +227,7 @@ huéspedes, depósitos e inspecciones). Resumen:
 | Acceso | `POST /auth/login`, `/auth/select-tenant` (empresa o `platform: true`), `/auth/refresh`, `/auth/logout`, `GET /auth/me` |
 | Cuenta | `PATCH /auth/me`, `GET/DELETE /auth/sessions[/{id}]`, `POST /auth/password/{forgot,reset,change}`, `POST /auth/totp/{setup,confirm,disable}` |
 | Invitaciones | `GET /auth/invitations/{token}`, `POST /auth/invitations/accept`, `GET/POST /tenants/{id}/invitations`, `POST …/{inv}/resend`, `DELETE …/{inv}` |
-| Empresa | `GET /tenants/{id}/members`, `PATCH …/members/{m}/role`, `POST …/{suspend,reactivate}`, `DELETE …/sessions`, `GET/POST /tenants/{id}/roles`, `PATCH/DELETE …/roles/{r}`, `GET/PATCH /tenants/{id}/settings` |
+| Empresa | `GET /tenants/{id}/members`, `PATCH …/members/{m}/role`, `POST …/{suspend,reactivate}`, `DELETE …/sessions`, `GET/POST /tenants/{id}/roles`, `PATCH/DELETE …/roles/{r}`, `POST …/roles/{r}/reset`, `GET/PATCH /tenants/{id}/settings` |
 | Archivos | `POST /files/presign-upload`, `POST /files/{id}/confirm`, `GET /files/{id}/url` |
 | Plataforma | `GET/POST /platform/tenants`, `GET/PATCH /platform/tenants/{id}`, `GET /platform/audit` |
 | Propiedades (fase 2) | `GET/POST /properties`, `GET/PATCH/DELETE /properties/{id}`, `GET …/access-info`, `PUT …/assignments`, `PUT …/owners`, `PUT /property-assignments/{user_id}`, `PUT /property-owners/{user_id}` |

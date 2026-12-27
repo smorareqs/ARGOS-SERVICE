@@ -10453,6 +10453,9 @@ components:
     RoleRead:
       additionalProperties: false
       properties:
+        customized:
+          description: true si la empresa cambio un rol que trae ARGOS. Se deshace con POST /roles/{role_id}/reset.
+          type: boolean
         description:
           type:
             - string
@@ -10461,6 +10464,7 @@ components:
           format: uuid
           type: string
         is_system:
+          description: "true si lo trae ARGOS: se ajusta (menos admin) pero no se borra."
           type: boolean
         key:
           type: string
@@ -10484,6 +10488,7 @@ components:
         - name
         - description
         - is_system
+        - customized
         - scoped
         - members
         - permissions
@@ -25574,7 +25579,7 @@ paths:
       tags:
         - empresa
     patch:
-      description: Los roles de sistema son de solo lectura (422).
+      description: Cualquiera menos `admin`, que siempre puede todo (422). Un rol de los que trae ARGOS queda con `customized = true`.
       operationId: update-role
       parameters:
         - in: path
@@ -25616,7 +25621,48 @@ paths:
           description: Internal Server Error
       security:
         - bearerAuth: []
-      summary: Editar rol personalizado
+      summary: Editar rol
+      tags:
+        - empresa
+  /api/v1/tenants/{tenant_id}/roles/{role_id}/reset:
+    post:
+      description: Devuelve un rol de los que trae ARGOS a su nombre, alcance y permisos originales. Quienes lo tienen lo conservan.
+      operationId: reset-role
+      parameters:
+        - in: path
+          name: tenant_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+        - in: path
+          name: role_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleRead"
+          description: OK
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Volver a como venía
       tags:
         - empresa
   /api/v1/tenants/{tenant_id}/settings:
