@@ -46,6 +46,10 @@ const (
 	TemplateReservationRequested = "reservation_requested"
 	// Solicitud de demo de la pagina publica (a la plataforma).
 	TemplateDemoRequest = "demo_request"
+	// Registro desde la pagina publica: el codigo, o el aviso de que ese correo
+	// ya tiene cuenta.
+	TemplateSignupCode     = "signup_code"
+	TemplateSignupExisting = "signup_existing"
 )
 
 // ErrUnknownTemplate indica una plantilla que no existe.

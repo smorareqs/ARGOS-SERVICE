@@ -9,6 +9,7 @@
 //     files.Retention borra el objeto de S3 en la misma corrida.
 //   - Archivos pendientes que nunca se subieron: 24 h (files.Cleanup).
 //   - Avisos leidos: 180 dias.
+//   - Registros desde la pagina publica, confirmados o no: 24 h.
 //   - Trabajos terminados o cancelados: 30 dias; fallidos: 90 dias.
 //
 // worker_stats (cada 5 min) deja en el log JSON el tamano de la cola, los
@@ -115,7 +116,8 @@ func (s *Service) Run(ctx context.Context) (Result, error) {
 			return err
 		}
 		res.JobsDeleted = int(tag.RowsAffected())
-		return nil
+		_, err = q.Exec(ctx, `DELETE FROM shared.signups WHERE created_at < $1::timestamptz - interval '1 day'`, now)
+		return err
 	})
 	if err != nil {
 		return res, err

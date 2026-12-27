@@ -1,0 +1,9 @@
+{{define "subject"}}You already have an ARGOS account{{end}}
+{{define "text"}}Someone tried to create an ARGOS account with this email, which already has one. If it was you, sign in with your usual password.
+
+If you don't remember it, you can reset it from the same screen.
+
+Sign in:
+{{.Link}}
+
+If it wasn't you, ignore this email: your account won't change.{{end}}

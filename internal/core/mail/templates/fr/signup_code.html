@@ -1,0 +1,8 @@
+{{define "preheader"}}Votre code pour créer le compte de {{.Company}}.{{end}}
+{{define "content"}}
+<h1 style="margin:0 0 12px;font-size:22px;line-height:30px;color:#003841;">Confirmez votre e-mail</h1>
+<p style="margin:0 0 12px;font-size:15px;line-height:24px;">Bonjour {{.Name}}, saisissez ce code pour créer le compte de <strong>{{.Company}}</strong> et commencer vos {{.TrialDays}} jours d'essai&nbsp;:</p>
+<p style="margin:20px 0;font-size:34px;line-height:42px;font-weight:700;letter-spacing:8px;color:#003841;">{{.Code}}</p>
+<p style="margin:0 0 12px;font-size:15px;line-height:24px;">Il ne sert qu'une fois et expire dans {{.Minutes}} minutes.</p>
+<p style="margin:16px 0 0;font-size:13px;line-height:20px;color:#7d7d72;">Si vous n'avez rien demandé, ignorez cet e-mail&nbsp;: aucun compte ne sera créé.</p>
+{{end}}

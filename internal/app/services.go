@@ -51,6 +51,7 @@ import (
 	"github.com/smorareqs/argos-service/internal/modules/retention"
 	"github.com/smorareqs/argos-service/internal/modules/securityops"
 	"github.com/smorareqs/argos-service/internal/modules/sharedareas"
+	"github.com/smorareqs/argos-service/internal/modules/signups"
 	"github.com/smorareqs/argos-service/internal/modules/tasks"
 	"github.com/smorareqs/argos-service/internal/modules/tenants"
 )
@@ -87,6 +88,8 @@ type Services struct {
 	APIKeyLimiter *ratelimit.Limiter
 	// Solicitudes de demo de la pagina publica (Persona A).
 	DemoRequests *demorequests.Service
+	// Registro por cuenta propia desde la pagina publica (Persona A).
+	Signups *signups.Service
 	// Configuracion que necesita el cliente web (mapa real).
 	Client ClientConfig
 	// Fase 2 (Persona B): itinerario y tareas, inventario.
@@ -238,6 +241,7 @@ func NewServices(cfg config.Config, db *database.DB, log *slog.Logger) (Services
 		APIKeys:       apikeys.NewService(db, log.With("module", "apikeys")),
 		APIKeyLimiter: ratelimit.PerMinute(cfg.RateLimitAPIKey),
 		DemoRequests:  demorequests.NewService(db, cfg.WebBaseURL, log.With("module", "demorequests")),
+		Signups:       signups.NewService(db, authSvc, tenantSvc, cfg.WebBaseURL, log.With("module", "signups")),
 		Client:        ClientConfig{MapsKey: cfg.GoogleMapsKey, MapsMapID: cfg.GoogleMapsMapID},
 
 		Inventory: inv,

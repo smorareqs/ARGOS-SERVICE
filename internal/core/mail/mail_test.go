@@ -112,7 +112,7 @@ func TestTemplatesByLanguage(t *testing.T) {
 		"Range": "del 16 de noviembre de 2026 al 30 de noviembre de 2026", "Net": "Q 1,200.00", "TypeLabel": "una suspensión",
 		"Date": "3 de noviembre de 2026", "Suspension": true, "SuspensionFrom": "4 de noviembre de 2026", "SuspensionTo": "5 de noviembre de 2026",
 		"Summary": "emitimos la factura ARG-2026-000001 por Q 690.00.", "Lines": []any{"Vence el 5 dic 2026."},
-		"FullName": "Marta Diaz", "Company": "Casas del Lago", "Email": "marta@lago.gt", "Phone": "5555", "Properties": "11-50", "Guest": "Lucía", "Property": "A-1 · Casa", "Nights": "3 noches", "Code": "ARG-7K3P9Q", "KeyName": "Sitio",
+		"FullName": "Marta Diaz", "Company": "Casas del Lago", "Email": "marta@lago.gt", "Phone": "5555", "Properties": "11-50", "Guest": "Lucía", "Property": "A-1 · Casa", "Nights": "3 noches", "Code": "ARG-7K3P9Q", "KeyName": "Sitio", "TrialDays": 15,
 	}
 	for lang, subjects := range map[i18n.Lang]map[string]string{
 		i18n.English: {
@@ -125,6 +125,8 @@ func TestTemplatesByLanguage(t *testing.T) {
 			TemplateBillingNotice:        "New task: check-out cleaning · Garrent",
 			TemplateReservationRequested: "Booking to confirm: A-1 · Casa, from 16 November 2026 to 30 November 2026",
 			TemplateDemoRequest:          "Demo request: Casas del Lago",
+			TemplateSignupCode:           "ARG-7K3P9Q is your ARGOS code",
+			TemplateSignupExisting:       "You already have an ARGOS account",
 		},
 		i18n.French: {
 			TemplateInvitation:           "L'équipe ARGOS vous invite à rejoindre Garrent sur ARGOS",

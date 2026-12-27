@@ -1,0 +1,8 @@
+{{define "preheader"}}Your code to create the {{.Company}} account.{{end}}
+{{define "content"}}
+<h1 style="margin:0 0 12px;font-size:22px;line-height:30px;color:#003841;">Confirm your email</h1>
+<p style="margin:0 0 12px;font-size:15px;line-height:24px;">Hi {{.Name}}, enter this code to create the <strong>{{.Company}}</strong> account and start your {{.TrialDays}}-day trial:</p>
+<p style="margin:20px 0;font-size:34px;line-height:42px;font-weight:700;letter-spacing:8px;color:#003841;">{{.Code}}</p>
+<p style="margin:0 0 12px;font-size:15px;line-height:24px;">It works only once and expires in {{.Minutes}} minutes.</p>
+<p style="margin:16px 0 0;font-size:13px;line-height:20px;color:#7d7d72;">If you didn't ask for this, ignore this email: no account will be created.</p>
+{{end}}

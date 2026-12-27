@@ -117,6 +117,11 @@ func planByKey(ctx context.Context, q database.Querier, key string) (Plan, error
 	return p, notFound(err, ErrPlanNotFound.WithField("body.plan_key"))
 }
 
+// PlanByKey devuelve el plan (activo o no) o ErrPlanNotFound.
+func PlanByKey(ctx context.Context, q database.Querier, key string) (Plan, error) {
+	return planByKey(ctx, q, key)
+}
+
 // Plans lista los planes (todos para la plataforma; activos para empresas).
 func (s *Service) Plans(ctx context.Context, onlyActive bool) ([]Plan, error) {
 	return database.InTxValue(ctx, s.db, func(q database.Querier) ([]Plan, error) {
