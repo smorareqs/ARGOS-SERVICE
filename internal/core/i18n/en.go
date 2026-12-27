@@ -837,6 +837,11 @@ var en = map[string]string{
 	"Ese plan ya no está disponible. Elige otro.":                              "That plan is no longer available. Choose another one.",
 	"Escribe tu nombre y el de tu empresa.":                                    "Enter your name and your company's name.",
 
+	// tenants (otra empresa)
+	"Escribe el nombre de la empresa: entre 2 y 120 letras.":                             "Enter the company's name: 2 to 120 letters.",
+	"Ya tienes una empresa con ese nombre.":                                              "You already have a company with that name.",
+	"Llegaste al máximo de empresas por cuenta. Escríbenos y te ayudamos a agregar más.": "You've reached the maximum number of companies per account. Write to us and we'll help you add more.",
+
 	// billing (cobros)
 	"Listo: tu plan ahora es {}.":         "Done: your plan is now {}.",
 	"Tarjeta de prueba terminada en 0002": "Test card ending in 0002",

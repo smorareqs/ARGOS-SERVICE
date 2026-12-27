@@ -10,6 +10,7 @@ import (
 	"github.com/smorareqs/argos-service/internal/api"
 	"github.com/smorareqs/argos-service/internal/modules/audit"
 	"github.com/smorareqs/argos-service/internal/modules/auth"
+	"github.com/smorareqs/argos-service/internal/modules/authz"
 	"github.com/smorareqs/argos-service/internal/modules/tenants"
 )
 
@@ -35,6 +36,14 @@ type tenantOutput struct {
 	Body tenants.TenantRead
 }
 
+type addCompanyInput struct {
+	Body tenants.CompanyCreate
+}
+
+type addCompanyOutput struct {
+	Body tenants.CompanyRead
+}
+
 type tenantListOutput struct {
 	Body []tenants.TenantRead
 }
@@ -51,6 +60,20 @@ type platformAuditOutput struct {
 }
 
 func registerTenants(v1 huma.API, svc *tenants.Service, guard *api.Guard) {
+	huma.Register(v1, huma.Operation{
+		OperationID: "add-company", Method: http.MethodPost, Path: "/tenants", DefaultStatus: http.StatusCreated,
+		Summary: "Agregar otra empresa",
+		Description: "Quien administra una empresa crea otra suya y queda como administradora. Nace vacía, con su propio personal, " +
+			"propiedades, reservas, nómina, marca y suscripción (15 días de prueba); de la empresa activa toma la zona horaria, la moneda, " +
+			"el plan y los módulos (sin cerraduras). La sesión sigue en la empresa actual: para entrar a la nueva se usa `POST /auth/select-tenant`.",
+		Tags: []string{"empresa"}, Security: api.Secured,
+		Middlewares: guard.RequirePermission(authz.TenantSettings, authz.TenantBilling),
+		Errors:      []int{http.StatusConflict, http.StatusUnprocessableEntity},
+	}, authed(func(ctx context.Context, p auth.Principal, in *addCompanyInput) (*addCompanyOutput, error) {
+		out, err := svc.AddCompany(ctx, p, in.Body)
+		return &addCompanyOutput{Body: out}, err
+	}))
+
 	grp := huma.NewGroup(v1, "/platform")
 	// La administracion de tenants es competencia del proveedor (ARGOS).
 	grp.UseMiddleware(guard.RequirePlatformAdmin()...)

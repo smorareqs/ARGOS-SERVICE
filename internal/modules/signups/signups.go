@@ -32,7 +32,7 @@ import (
 )
 
 // TrialDays son los dias de prueba de quien se registra solo.
-const TrialDays = 15
+const TrialDays = tenants.SelfServeTrialDays
 
 // defaultPlan es el plan que prueba quien no eligio uno.
 const defaultPlan = "operacion"
