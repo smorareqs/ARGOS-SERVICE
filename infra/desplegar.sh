@@ -76,7 +76,8 @@ if [[ $WHAT =~ ^(todo|web)$ ]]; then
   BUCKET=$(output WebBucketName)
   # Primero los archivos con hash (cache larga) y al final index.html, para que
   # nadie reciba una pagina que apunta a archivos que aun no estan.
-  aws s3 sync dist/argos-web/browser "s3://$BUCKET" --only-show-errors --exclude index.html --exclude '*.js' --exclude '*.css' --cache-control "public,max-age=86400,stale-while-revalidate=2592000"
+  # `cp` y no `sync`: sync no toca lo que no cambio y dejaria su cache anterior.
+  aws s3 cp dist/argos-web/browser "s3://$BUCKET" --recursive --only-show-errors --exclude index.html --exclude '*.js' --exclude '*.css' --cache-control "public,max-age=86400,stale-while-revalidate=2592000"
   aws s3 sync dist/argos-web/browser "s3://$BUCKET" --only-show-errors --exclude '*' --include '*.js' --include '*.css' --cache-control "public,max-age=31536000,immutable"
   aws s3 cp dist/argos-web/browser/index.html "s3://$BUCKET/index.html" --only-show-errors --cache-control "no-cache"
   aws cloudfront create-invalidation --distribution-id "$(output DistributionId)" --paths '/*' --query Invalidation.Status --output text
