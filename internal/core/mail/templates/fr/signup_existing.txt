@@ -1,0 +1,9 @@
+{{define "subject"}}Vous avez déjà un compte ARGOS{{end}}
+{{define "text"}}Quelqu'un a essayé de créer un compte ARGOS avec cet e-mail, qui en a déjà un. Si c'était vous, connectez-vous avec votre mot de passe habituel.
+
+Si vous l'avez oublié, vous pouvez le réinitialiser depuis le même écran.
+
+Se connecter :
+{{.Link}}
+
+Si ce n'était pas vous, ignorez cet e-mail : votre compte ne changera pas.{{end}}

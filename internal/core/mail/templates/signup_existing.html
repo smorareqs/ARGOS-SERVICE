@@ -1,0 +1,8 @@
+{{define "preheader"}}Entra con tu correo y tu contraseña de siempre.{{end}}
+{{define "content"}}
+<h1 style="margin:0 0 12px;font-size:22px;line-height:30px;color:#003841;">Ya tienes una cuenta</h1>
+<p style="margin:0 0 12px;font-size:15px;line-height:24px;">Alguien intentó crear una cuenta de ARGOS con este correo, que ya tiene una. Si fuiste tú, entra con tu contraseña de siempre.</p>
+<p style="margin:0 0 12px;font-size:15px;line-height:24px;">Si no la recuerdas, puedes restablecerla desde la misma pantalla.</p>
+{{template "button" (dict "Link" .Link "Label" "Iniciar sesión")}}
+<p style="margin:16px 0 0;font-size:13px;line-height:20px;color:#7d7d72;">Si no fuiste tú, ignora este correo: tu cuenta no cambia.</p>
+{{end}}

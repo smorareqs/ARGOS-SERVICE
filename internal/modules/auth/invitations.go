@@ -269,18 +269,7 @@ func (s *Service) AcceptInvitation(ctx context.Context, in AcceptInvitationReque
 		if err := s.join(ctx, q, *token, *inv, user); err != nil {
 			return SessionResponse{}, err
 		}
-		if err := repo.TouchLogin(ctx, user.ID); err != nil {
-			return SessionResponse{}, err
-		}
-		usable, err := usableMemberships(ctx, q, user.ID)
-		if err != nil {
-			return SessionResponse{}, err
-		}
-		chosen := findMembership(usable, inv.TenantID)
-		if chosen == nil {
-			return SessionResponse{}, ErrInvitationInvalid
-		}
-		return s.openSession(ctx, q, user, chosen, device, ip, usable)
+		return s.EnterTx(ctx, q, user, inv.TenantID, device, ip)
 	})
 }
 

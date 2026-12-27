@@ -28,6 +28,7 @@ infra/acceso-bd.sh            # autoriza tu IP actual en PostgreSQL
 aws ssm start-session --region us-east-2 --target <ServerId>   # entrar al servidor (no hay SSH)
 ```
 
+* El backend se compila con Go 1.27 si está instalado; si no, con Docker.
 * La dirección y los identificadores salen de `aws cloudformation describe-stacks --region us-east-2
   --stack-name ARGOS --query "Stacks[0].Outputs"`.
 * **Dominio:** el DNS está en Route 53 y el certificado en el stack `ARGOS-certificado` (`us-east-1`); se renueva

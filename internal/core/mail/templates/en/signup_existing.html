@@ -1,0 +1,8 @@
+{{define "preheader"}}Sign in with your usual email and password.{{end}}
+{{define "content"}}
+<h1 style="margin:0 0 12px;font-size:22px;line-height:30px;color:#003841;">You already have an account</h1>
+<p style="margin:0 0 12px;font-size:15px;line-height:24px;">Someone tried to create an ARGOS account with this email, which already has one. If it was you, sign in with your usual password.</p>
+<p style="margin:0 0 12px;font-size:15px;line-height:24px;">If you don't remember it, you can reset it from the same screen.</p>
+{{template "button" (dict "Link" .Link "Label" "Sign in")}}
+<p style="margin:16px 0 0;font-size:13px;line-height:20px;color:#7d7d72;">If it wasn't you, ignore this email: your account won't change.</p>
+{{end}}
