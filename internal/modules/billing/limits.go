@@ -65,6 +65,24 @@ func (s *Service) CheckLimit(ctx context.Context, q database.Querier, tenantID u
 	return nil
 }
 
+// PlanOf devuelve la clave del plan de la empresa y los modulos que incluye.
+// Sin suscripcion, "".
+func (s *Service) PlanOf(ctx context.Context, q database.Querier, tenantID uuid.UUID) (string, map[string]bool, error) {
+	var key string
+	var limits Limits
+	err := q.QueryRow(ctx, `
+		SELECT p.key, p.limits FROM shared.subscriptions s JOIN shared.plans p ON p.id = s.plan_id
+		WHERE s.tenant_id = $1`, tenantID).Scan(&key, &limits)
+	if err != nil {
+		return "", nil, notFound(err, nil)
+	}
+	features := make(map[string]bool, len(limits.Features))
+	for _, f := range limits.Features {
+		features[f] = true
+	}
+	return key, features, nil
+}
+
 // CheckFeatures responde 422 si se quiere activar una bandera que el plan de
 // la empresa no incluye. Sin suscripcion no hay restriccion.
 func (s *Service) CheckFeatures(ctx context.Context, q database.Querier, tenantID uuid.UUID, features map[string]bool) error {

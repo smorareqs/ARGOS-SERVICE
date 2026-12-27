@@ -49,6 +49,8 @@ type Service struct {
 type Billing interface {
 	EnsureSubscription(ctx context.Context, q database.Querier, tenantID uuid.UUID, planKey string, trialDays int) error
 	CheckFeatures(ctx context.Context, q database.Querier, tenantID uuid.UUID, features map[string]bool) error
+	// PlanOf devuelve el plan de la empresa y los modulos que incluye; "" sin suscripcion.
+	PlanOf(ctx context.Context, q database.Querier, tenantID uuid.UUID) (string, map[string]bool, error)
 }
 
 // SetBilling engancha la facturacion.

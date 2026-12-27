@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/smorareqs/argos-service/internal/core/database"
+	"github.com/smorareqs/argos-service/internal/modules/authz"
 )
 
 // SchemaPrefix se antepone al slug para nombrar el schema del tenant.
@@ -195,4 +196,17 @@ func (r *Repository) AttachFile(ctx context.Context, id uuid.UUID, entityType st
 	_, err := r.q.Exec(ctx, `
 		UPDATE files SET entity_type = $2, entity_id = $3, updated_at = now() WHERE id = $1`, id, entityType, entityID)
 	return err
+}
+
+// AdminCompanies son los nombres de las empresas que la persona administra.
+func (r *Repository) AdminCompanies(ctx context.Context, userID uuid.UUID) ([]string, error) {
+	rows, err := r.q.Query(ctx, `
+		SELECT t.name FROM shared.memberships m
+		JOIN shared.roles r ON r.id = m.role_id
+		JOIN shared.tenants t ON t.id = m.tenant_id
+		WHERE m.user_id = $1 AND m.status = 'active' AND r.key = $2`, userID, string(authz.RoleAdmin))
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
