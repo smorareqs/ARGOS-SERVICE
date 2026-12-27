@@ -2001,6 +2001,30 @@ components:
         - attempts
         - updated_at
       type: object
+    CompanyCreate:
+      additionalProperties: true
+      properties:
+        name:
+          description: Nombre de la empresa (2 a 120 letras); se puede cambiar después en Configuración.
+          maxLength: 255
+          minLength: 1
+          type: string
+      required:
+        - name
+      type: object
+    CompanyRead:
+      additionalProperties: false
+      properties:
+        id:
+          description: "Para entrar: POST /auth/select-tenant con este id."
+          format: uuid
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - name
+      type: object
     Conversation:
       additionalProperties: false
       properties:
@@ -25073,6 +25097,46 @@ paths:
       summary: Validar
       tags:
         - tareas
+  /api/v1/tenants:
+    post:
+      description: "Quien administra una empresa crea otra suya y queda como administradora. Nace vacía, con su propio personal, propiedades, reservas, nómina, marca y suscripción (15 días de prueba); de la empresa activa toma la zona horaria, la moneda, el plan y los módulos (sin cerraduras). La sesión sigue en la empresa actual: para entrar a la nueva se usa `POST /auth/select-tenant`."
+      operationId: add-company
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompanyCreate"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompanyRead"
+          description: Created
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Agregar otra empresa
+      tags:
+        - empresa
   /api/v1/tenants/{tenant_id}/invitations:
     get:
       description: "`status=pending` excluye las vencidas."

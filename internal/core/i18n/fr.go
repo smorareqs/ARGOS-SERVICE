@@ -837,6 +837,11 @@ var fr = map[string]string{ //nolint:gosec // G101: "mot de passe" es texto, no 
 	"Ese plan ya no está disponible. Elige otro.":                              "Ce forfait n'est plus disponible. Choisissez-en un autre.",
 	"Escribe tu nombre y el de tu empresa.":                                    "Saisissez votre nom et celui de votre entreprise.",
 
+	// tenants (otra empresa)
+	"Escribe el nombre de la empresa: entre 2 y 120 letras.":                             "Saisissez le nom de l'entreprise : entre 2 et 120 lettres.",
+	"Ya tienes una empresa con ese nombre.":                                              "Vous avez déjà une entreprise avec ce nom.",
+	"Llegaste al máximo de empresas por cuenta. Escríbenos y te ayudamos a agregar más.": "Vous avez atteint le nombre maximal d'entreprises par compte. Écrivez-nous et nous vous aiderons à en ajouter.",
+
 	// billing (cobros)
 	"Listo: tu plan ahora es {}.":         "C'est fait : votre forfait est maintenant {}.",
 	"Tarjeta de prueba terminada en 0002": "Carte de test se terminant par 0002",

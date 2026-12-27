@@ -34,8 +34,8 @@ type TenantCreate struct {
 	// Fase 6: plan y dias de la prueba con que empieza.
 	PlanKey   string `json:"plan_key,omitempty" maxLength:"32" doc:"Plan de la prueba; por defecto completo."`
 	TrialDays int    `json:"trial_days,omitempty" minimum:"0" maximum:"90" doc:"Días de prueba; por defecto 14."`
-	// Currency solo la fija el registro desde la pagina publica (GTQ o USD);
-	// vacia, la de la base.
+	// Currency solo la fijan el registro publico y la empresa adicional (GTQ o
+	// USD); vacia, la de la base.
 	Currency string `json:"-"`
 }
 
