@@ -148,6 +148,8 @@ type MeTenant struct {
 	// Fase 6: estado de la suscripcion y solo lectura.
 	BillingStatus string `json:"billing_status" enum:"trialing,active,past_due,suspended,cancelled"`
 	ReadOnly      bool   `json:"read_only" doc:"true: la empresa solo puede leer hasta ponerse al día (402 en escrituras)."`
+	// FeedbackEnabled: mostrar el boton de sugerencias (POST /feedback).
+	FeedbackEnabled bool `json:"feedback_enabled" doc:"true: la empresa tiene el botón de sugerencias."`
 }
 
 // MeRole es el rol en la empresa activa.

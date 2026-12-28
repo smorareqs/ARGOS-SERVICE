@@ -173,6 +173,7 @@ func seedPhases(ctx context.Context, services app.Services, db *database.DB, ids
 		func() error { return seedShifts(ctx, services, db, ids) },
 		func() error { return seedRosterPlan(ctx, services, db, ids) },
 		func() error { return seedEvaluations(ctx, services, ids) },
+		func() error { return seedFeedback(ctx, db) },
 	}
 	for _, step := range steps {
 		if err := step(); err != nil {
@@ -248,6 +249,15 @@ func ensureTenant(ctx context.Context, services app.Services, t demoTenant) (ten
 		return tenants.Tenant{}, err
 	}
 	return tenant, services.Tenants.SetFeatures(ctx, tenant.ID, t.features)
+}
+
+// seedFeedback prende el boton de sugerencias en Garrent y lo deja apagado en
+// las demas, como en produccion.
+func seedFeedback(ctx context.Context, db *database.DB) error {
+	return db.InTx(ctx, func(q database.Querier) error {
+		_, err := q.Exec(ctx, `UPDATE shared.tenants SET feedback_enabled = true WHERE slug = 'garrent'`)
+		return err
+	})
 }
 
 func ensureUser(ctx context.Context, services app.Services, m demoMember, password string) (auth.User, error) {

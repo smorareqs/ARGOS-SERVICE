@@ -17,6 +17,7 @@ import (
 	"github.com/smorareqs/argos-service/internal/core/events"
 	"github.com/smorareqs/argos-service/internal/core/migrate"
 	"github.com/smorareqs/argos-service/internal/core/ratelimit"
+	"github.com/smorareqs/argos-service/internal/core/reqlog"
 	"github.com/smorareqs/argos-service/internal/core/security"
 	"github.com/smorareqs/argos-service/internal/core/storage"
 	"github.com/smorareqs/argos-service/internal/modules/alerts"
@@ -34,6 +35,7 @@ import (
 	"github.com/smorareqs/argos-service/internal/modules/disciplinary"
 	"github.com/smorareqs/argos-service/internal/modules/employees"
 	"github.com/smorareqs/argos-service/internal/modules/evaluations"
+	"github.com/smorareqs/argos-service/internal/modules/feedback"
 	"github.com/smorareqs/argos-service/internal/modules/files"
 	"github.com/smorareqs/argos-service/internal/modules/guestaccess"
 	"github.com/smorareqs/argos-service/internal/modules/health"
@@ -116,6 +118,10 @@ type Services struct {
 	HRRequests *hrrequests.Service
 	// Evaluaciones del personal. Publica evaluation.* (B: push).
 	Evaluations *evaluations.Service
+	// Sugerencias de las empresas (Persona A) y lo que fallo hace un rato, que
+	// el registro de acceso anota y cada sugerencia adjunta.
+	Feedback *feedback.Service
+	Failures *reqlog.Recorder
 }
 
 // ClientConfig es lo que la web pide al iniciar sesion (GET /client-config).
@@ -211,6 +217,7 @@ func NewServices(cfg config.Config, db *database.DB, log *slog.Logger) (Services
 	chatSvc.Subscribe(bus)
 	lockSvc := locks.NewService(db, cipher, notif, log.With("module", "locks"))
 	lockSvc.Subscribe(bus)
+	failures := reqlog.New()
 	return Services{
 		Health: health.NewService(db, string(cfg.Environment)).WithReadiness(health.Readiness{
 			DB: db, Storage: store, Shared: sharedMigrations, Tenant: tenantMigrations,
@@ -264,6 +271,9 @@ func NewServices(cfg config.Config, db *database.DB, log *slog.Logger) (Services
 
 		HRRequests:  hrrequests.NewService(db, store, bus, log.With("module", "hrrequests")),
 		Evaluations: evaluations.NewService(db, bus, log.With("module", "evaluations")),
+
+		Feedback: feedback.NewService(db, store, failures, log.With("module", "feedback")),
+		Failures: failures,
 	}, nil
 }
 

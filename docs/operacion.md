@@ -87,6 +87,11 @@ Desde el panel de la plataforma (Empresas › Nueva empresa) o con la API:
 schema, aplica las migraciones, siembra los siete roles, invita a quien administra y deja la
 suscripción en prueba (14 días en Completo si no se indica). Todo queda en la bitácora de plataforma.
 
+### Botón de sugerencias
+
+Nace apagado. Se prende en Empresas › Editar › "Botón de sugerencias" (`PATCH /api/v1/platform/tenants/{id}
+{feedback_enabled: true}`) y la empresa lo ve al recargar. Lo que manden cae en Plataforma › Sugerencias.
+
 ## 4. Facturación
 
 * `billing_cycle` corre una vez al día en el worker: factura al terminar la prueba o el período, marca
@@ -155,6 +160,10 @@ Los registros son JSON. Cada petición deja una línea `HTTP` con `method`, `pat
 `duration_ms`, `request_id`, `tenant_id` y `user_id`. El worker registra cada trabajo con su tipo,
 empresa e intentos. Los errores no controlados se registran con su detalle; al cliente solo llega
 "Error interno del servidor."
+
+La web manda su propio `X-Request-Id`. La API recuerda en memoria las peticiones que le fallaron a cada persona en los
+últimos 15 minutos y las adjunta si manda una sugerencia. Al reiniciar se pierden, y con varias réplicas cada una solo
+sabe las suyas; el registro completo sigue aquí, con el mismo `request_id`.
 
 ## 9. Trabajos de Persona B
 

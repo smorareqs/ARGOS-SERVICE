@@ -230,6 +230,7 @@ huéspedes, depósitos e inspecciones). Resumen:
 | Empresa | `GET /tenants/{id}/members`, `PATCH …/members/{m}/role`, `POST …/{suspend,reactivate}`, `DELETE …/sessions`, `GET/POST /tenants/{id}/roles`, `PATCH/DELETE …/roles/{r}`, `POST …/roles/{r}/reset`, `GET/PATCH /tenants/{id}/settings` |
 | Archivos | `POST /files/presign-upload`, `POST /files/{id}/confirm`, `GET /files/{id}/url` |
 | Plataforma | `GET/POST /platform/tenants`, `GET/PATCH /platform/tenants/{id}`, `GET /platform/audit` |
+| Sugerencias | `POST /feedback` (empresas con `feedback_enabled`); plataforma: `GET /platform/feedback`, `GET/PATCH /platform/feedback/{id}` |
 | Propiedades (fase 2) | `GET/POST /properties`, `GET/PATCH/DELETE /properties/{id}`, `GET …/access-info`, `PUT …/assignments`, `PUT …/owners`, `PUT /property-assignments/{user_id}`, `PUT /property-owners/{user_id}` |
 | Edificios y checklists | `GET/POST /buildings`, `GET/PATCH/DELETE /buildings/{id}`, `GET/POST /checklist-templates`, `GET/PATCH/DELETE /checklist-templates/{id}` |
 | Ficha laboral | `GET/POST /employees`, `GET/PATCH /employees/{id}`, `PUT /employees/{id}/schedule` |

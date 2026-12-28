@@ -149,15 +149,15 @@ func (g *Guard) authenticate(hctx huma.Context, next func(huma.Context)) {
 		g.writeError(hctx, err)
 		return
 	}
-	if m := principal.Membership; m != nil && m.ReadOnly() && writes(hctx.Method()) && !billingPath(hctx.Operation().Path) {
-		_ = huma.WriteErr(g.api, hctx, http.StatusPaymentRequired, readOnlyMessage(m.TenantBillingStatus))
-		return
-	}
 	if t := reqctx.TraceOf(ctx); t != nil {
 		t.UserID = principal.User.ID.String()
 		if principal.Membership != nil {
 			t.TenantID = principal.Membership.TenantID.String()
 		}
+	}
+	if m := principal.Membership; m != nil && m.ReadOnly() && writes(hctx.Method()) && !billingPath(hctx.Operation().Path) {
+		_ = huma.WriteErr(g.api, hctx, http.StatusPaymentRequired, readOnlyMessage(m.TenantBillingStatus))
+		return
 	}
 	ctx = context.WithValue(ctx, principalKey{}, principal)
 	if principal.Membership != nil {
@@ -206,9 +206,10 @@ func writes(method string) bool {
 }
 
 // billingPath son las rutas que una empresa en solo lectura sigue usando:
-// facturacion (para pagar) y su cuenta y sesion.
+// facturacion (para pagar), su cuenta y sesion, y las sugerencias (para avisar
+// que algo del cobro no funciona).
 func billingPath(path string) bool {
-	for _, p := range []string{"/api/v1/billing", "/api/v1/auth/"} {
+	for _, p := range []string{"/api/v1/billing", "/api/v1/auth/", "/api/v1/feedback"} {
 		if strings.HasPrefix(path, p) {
 			return true
 		}
