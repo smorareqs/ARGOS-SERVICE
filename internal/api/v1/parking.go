@@ -23,9 +23,12 @@ type spacesInput struct {
 	All bool `query:"all" doc:"Incluye los desactivados."`
 }
 
-type spacesOutput struct{ Body []parking.SpaceRead }
-type spaceOutput struct{ Body parking.SpaceRead }
-type spaceCreateInput struct{ Body parking.SpaceCreate }
+type (
+	spacesOutput     struct{ Body []parking.SpaceRead }
+	spaceOutput      struct{ Body parking.SpaceRead }
+	spaceCreateInput struct{ Body parking.SpaceCreate }
+	spaceBatchInput  struct{ Body parking.SpaceBatch }
+)
 
 type spaceUpdateInput struct {
 	ID   uuid.UUID `path:"space_id" format:"uuid"`
@@ -37,10 +40,12 @@ type rangeInput struct {
 	To   string `query:"to" format:"date" required:"true" doc:"Inclusive."`
 }
 
-type assignmentsOutput struct{ Body []parking.AssignmentRead }
-type assignmentOutput struct{ Body parking.AssignmentRead }
-type assignmentCreateInput struct{ Body parking.AssignmentCreate }
-type staysOutput struct{ Body []parking.StayRead }
+type (
+	assignmentsOutput     struct{ Body []parking.AssignmentRead }
+	assignmentOutput      struct{ Body parking.AssignmentRead }
+	assignmentCreateInput struct{ Body parking.AssignmentCreate }
+	staysOutput           struct{ Body []parking.StayRead }
+)
 
 type assignmentPath struct {
 	ID uuid.UUID `path:"assignment_id" format:"uuid"`
@@ -68,6 +73,14 @@ func registerParking(v1 huma.API, svc *parking.Service, guard *api.Guard) {
 	}, authed(func(ctx context.Context, p auth.Principal, in *spaceCreateInput) (*spaceOutput, error) {
 		out, err := svc.CreateSpace(ctx, p.Actor(), in.Body)
 		return &spaceOutput{Body: out}, err
+	}))
+	huma.Register(grp, huma.Operation{
+		OperationID: "create-parking-spaces", Method: http.MethodPost, Path: "/parking/spaces/batch", Summary: "Agregar varios espacios",
+		Description:   "Del mismo lugar, nivel y tipo. Entran todos o ninguno: si un codigo ya existe, 422 con cual.",
+		DefaultStatus: http.StatusCreated, Middlewares: need(authz.ParkingManage), Errors: []int{http.StatusUnprocessableEntity},
+	}, authed(func(ctx context.Context, p auth.Principal, in *spaceBatchInput) (*spacesOutput, error) {
+		out, err := svc.CreateSpaces(ctx, p.Actor(), in.Body)
+		return &spacesOutput{Body: out}, err
 	}))
 	huma.Register(grp, huma.Operation{
 		OperationID: "update-parking-space", Method: http.MethodPatch, Path: "/parking/spaces/{space_id}",
@@ -115,9 +128,11 @@ type areasInput struct {
 	All bool `query:"all" doc:"Incluye las desactivadas."`
 }
 
-type areasOutput struct{ Body []sharedareas.AreaRead }
-type areaOutput struct{ Body sharedareas.AreaRead }
-type areaCreateInput struct{ Body sharedareas.AreaWrite }
+type (
+	areasOutput     struct{ Body []sharedareas.AreaRead }
+	areaOutput      struct{ Body sharedareas.AreaRead }
+	areaCreateInput struct{ Body sharedareas.AreaWrite }
+)
 
 type areaSaveInput struct {
 	ID   uuid.UUID `path:"area_id" format:"uuid"`
@@ -129,11 +144,13 @@ type areaDateInput struct {
 	Date string    `query:"date" format:"date" required:"true"`
 }
 
-type availabilityOutput struct{ Body sharedareas.AreaAvailability }
-type areaBookingsOutput struct{ Body []sharedareas.BookingRead }
-type areaBookingOutput struct{ Body sharedareas.BookingRead }
-type areaBookInput struct{ Body sharedareas.BookingCreate }
-type inHouseOutput struct{ Body []sharedareas.InHouseGuest }
+type (
+	availabilityOutput struct{ Body sharedareas.AreaAvailability }
+	areaBookingsOutput struct{ Body []sharedareas.BookingRead }
+	areaBookingOutput  struct{ Body sharedareas.BookingRead }
+	areaBookInput      struct{ Body sharedareas.BookingCreate }
+	inHouseOutput      struct{ Body []sharedareas.InHouseGuest }
+)
 
 type bookingPath struct {
 	ID uuid.UUID `path:"booking_id" format:"uuid"`
@@ -223,8 +240,10 @@ type alarmsInput struct {
 	Status string `query:"status" enum:"pending,today,all" doc:"pending (por defecto): sonando y las que faltan hoy."`
 }
 
-type alarmsOutput struct{ Body []securityops.AlarmRead }
-type alarmOutput struct{ Body securityops.AlarmRead }
+type (
+	alarmsOutput struct{ Body []securityops.AlarmRead }
+	alarmOutput  struct{ Body securityops.AlarmRead }
+)
 
 type alarmAttendInput struct {
 	ID   uuid.UUID `path:"alarm_id" format:"uuid"`

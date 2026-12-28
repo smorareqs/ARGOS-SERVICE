@@ -50,7 +50,7 @@ func TestText(t *testing.T) {
 		"Noviembre 2026":                                                                                             "November 2026",
 		"dic 2026":                                                                                                   "Dec 2026",
 		"Período 28 nov – 12 dic 2026":                                                                               "28 Nov – 12 Dec 2026",
-		"El canal respondió 404.":                                                                                    "The channel responded 404.",
+		"El canal falló (503). Se intenta de nuevo solo.":                                                            "The channel failed (503). It will try again on its own.",
 		"Incidencia nueva · crítica":                                                                                 "New issue · critical",
 		"#12 Preventivo: Bomba · CY-08C":                                                                             "#12 Preventive plan: Bomba · CY-08C",
 		"Reprogramada para el 2026-12-24 de 11:00 a 15:00":                                                           "Rescheduled for 2026-12-24 from 11:00 to 15:00",
