@@ -27,6 +27,9 @@ type Tenant struct {
 	LogoKey    *string   `db:"logo_key"` // clave S3 del logo
 	// Features son las banderas de funcionalidad (authz.Features).
 	Features map[string]bool `db:"features"`
+	// FeedbackEnabled prende el boton de sugerencias (modulo feedback). Lo
+	// cambia solo la plataforma y no depende del plan.
+	FeedbackEnabled bool `db:"feedback_enabled"`
 	// Settings son el resto de ajustes (datos fiscales, horarios...).
 	Settings  map[string]any `db:"settings"`
 	CreatedAt time.Time      `db:"created_at"`

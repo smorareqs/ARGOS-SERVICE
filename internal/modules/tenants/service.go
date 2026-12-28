@@ -369,8 +369,7 @@ func (s *Service) UpdateTenant(ctx context.Context, actor uuid.UUID, id uuid.UUI
 		if err := audit.RecordPlatform(ctx, q, audit.PlatformEntry{
 			Actor: &actor, TenantID: &id, Action: action, Entity: "tenant", EntityID: &id,
 			Metadata: map[string]any{
-				"before": map[string]any{"name": current.Name, "is_active": current.IsActive, "features": normalizedFeatures(current.Features)},
-				"after":  map[string]any{"name": next.Name, "is_active": next.IsActive, "features": next.Features},
+				"before": auditState(*current), "after": auditState(next),
 			},
 		}); err != nil {
 			return Tenant{}, err
@@ -381,6 +380,13 @@ func (s *Service) UpdateTenant(ctx context.Context, actor uuid.UUID, id uuid.UUI
 		}
 		return *updated, nil
 	})
+}
+
+// auditState es lo que la plataforma puede cambiar de una empresa.
+func auditState(t Tenant) map[string]any {
+	return map[string]any{
+		"name": t.Name, "is_active": t.IsActive, "features": normalizedFeatures(t.Features), "feedback_enabled": t.FeedbackEnabled,
+	}
 }
 
 func applyTenantUpdate(t Tenant, in TenantUpdate) (Tenant, error) {
@@ -396,6 +402,9 @@ func applyTenantUpdate(t Tenant, in TenantUpdate) (Tenant, error) {
 	}
 	if in.Features != nil {
 		t.Features = normalizedFeatures(in.Features)
+	}
+	if in.FeedbackEnabled != nil {
+		t.FeedbackEnabled = *in.FeedbackEnabled
 	}
 	return t, nil
 }

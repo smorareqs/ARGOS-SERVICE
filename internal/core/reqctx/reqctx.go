@@ -61,6 +61,16 @@ type traceKey struct{}
 type Trace struct {
 	UserID   string
 	TenantID string
+	// Error es la causa real de la respuesta de error, con el detalle que no se
+	// le muestra a la persona.
+	Error string
+}
+
+// Fail anota en la Trace por que fallo la peticion (nada fuera de HTTP).
+func Fail(ctx context.Context, cause string) {
+	if t := TraceOf(ctx); t != nil {
+		t.Error = cause
+	}
 }
 
 // WithTrace guarda una Trace vacia en el contexto y la devuelve.

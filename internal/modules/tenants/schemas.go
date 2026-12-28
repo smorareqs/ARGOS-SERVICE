@@ -45,6 +45,8 @@ type TenantUpdate struct {
 	Name     *string         `json:"name,omitempty" maxLength:"255"`
 	IsActive *bool           `json:"is_active,omitempty" doc:"false suspende la empresa: nadie puede entrar y se cierran sus sesiones."`
 	Features map[string]bool `json:"features,omitempty"`
+	// FeedbackEnabled no depende del plan.
+	FeedbackEnabled *bool `json:"feedback_enabled,omitempty" doc:"Botón de sugerencias en el panel de la empresa (POST /feedback)."`
 }
 
 // normalizedFeatures conserva solo las banderas conocidas, todas presentes.
@@ -76,12 +78,13 @@ type TenantRead struct {
 	Currency   string    `json:"currency"`
 	LogoURL    *string   `json:"logo_url" nullable:"true"`
 	// Features son las banderas de funcionalidad del tenant.
-	Features      map[string]bool `json:"features"`
-	Members       int             `json:"members" doc:"Personas con membresia (activas o suspendidas)."`
-	ActiveMembers int             `json:"active_members"`
-	LastActivity  *time.Time      `json:"last_activity" nullable:"true" doc:"Ultimo uso de una sesion en la empresa."`
-	CreatedAt     time.Time       `json:"created_at"`
-	UpdatedAt     time.Time       `json:"updated_at"`
+	Features        map[string]bool `json:"features"`
+	FeedbackEnabled bool            `json:"feedback_enabled" doc:"La empresa tiene el botón de sugerencias."`
+	Members         int             `json:"members" doc:"Personas con membresia (activas o suspendidas)."`
+	ActiveMembers   int             `json:"active_members"`
+	LastActivity    *time.Time      `json:"last_activity" nullable:"true" doc:"Ultimo uso de una sesion en la empresa."`
+	CreatedAt       time.Time       `json:"created_at"`
+	UpdatedAt       time.Time       `json:"updated_at"`
 }
 
 // NewTenantRead construye la representacion publica de t.
@@ -95,8 +98,11 @@ func NewTenantRead(t Tenant) TenantRead {
 		Timezone:   t.Timezone,
 		Currency:   strings.TrimSpace(t.Currency),
 		Features:   normalizedFeatures(t.Features),
-		CreatedAt:  t.CreatedAt.UTC(),
-		UpdatedAt:  t.UpdatedAt.UTC(),
+
+		FeedbackEnabled: t.FeedbackEnabled,
+
+		CreatedAt: t.CreatedAt.UTC(),
+		UpdatedAt: t.UpdatedAt.UTC(),
 	}
 }
 
