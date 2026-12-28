@@ -122,6 +122,18 @@ func TestTaskScopeAndLifecycle(t *testing.T) {
 	expect(t, o.do(http.MethodPost, "/api/v1/inventory/movements", o.admin, map[string]any{
 		"kind": "transfer", "item_id": towelID, "warehouse_id": whID, "to_warehouse_id": wh2.body["id"], "qty": 50,
 	}), http.StatusUnprocessableEntity)
+	// Una bodega con articulos no se quita; vacia si, y su nombre se puede usar otra vez.
+	stocked := o.do(http.MethodPatch, "/api/v1/inventory/warehouses/"+whID, o.admin, map[string]any{"is_active": false})
+	expect(t, stocked, http.StatusUnprocessableEntity)
+	spare := o.do(http.MethodPost, "/api/v1/inventory/warehouses", o.admin, map[string]any{"name": "Bodega de paso"})
+	expect(t, spare, http.StatusCreated)
+	expect(t, o.do(http.MethodPatch, "/api/v1/inventory/warehouses/"+spare.body["id"].(string), o.admin, map[string]any{"is_active": false}), http.StatusOK)
+	again := o.do(http.MethodPost, "/api/v1/inventory/warehouses", o.admin, map[string]any{"name": "bodega de paso"})
+	expect(t, again, http.StatusCreated)
+	if again.body["id"] != spare.body["id"] || again.body["is_active"] != true {
+		t.Fatalf("la bodega vuelve: %v", again.body)
+	}
+	expect(t, o.do(http.MethodPatch, "/api/v1/inventory/warehouses/"+spare.body["id"].(string), o.admin, map[string]any{"is_active": false}), http.StatusOK)
 	// Limpieza no hace entradas, si saca a su custodia.
 	expect(t, o.do(http.MethodPost, "/api/v1/inventory/movements", o.cleaner, map[string]any{
 		"kind": "entry", "item_id": towelID, "warehouse_id": whID, "qty": 1,

@@ -264,9 +264,15 @@ func (s *Service) UpdateItem(ctx context.Context, actor authz.Actor, id uuid.UUI
 // CreateWarehouse da de alta una bodega (central o de una propiedad).
 func (s *Service) CreateWarehouse(ctx context.Context, actor authz.Actor, in WarehouseCreate) (Warehouse, error) {
 	return database.InTxValue(ctx, s.db, func(q database.Querier) (Warehouse, error) {
+		// Si se quito una con ese nombre, vuelve: para quien la crea, el nombre esta libre.
 		var id uuid.UUID
-		err := q.QueryRow(ctx, `INSERT INTO warehouses (name, property_id) VALUES ($1, $2) RETURNING id`,
-			trim(in.Name), in.PropertyID).Scan(&id)
+		err := q.QueryRow(ctx, `
+			UPDATE warehouses SET name = $1, property_id = $2, is_active = true, updated_at = now()
+			WHERE lower(name) = lower($1) AND NOT is_active RETURNING id`, trim(in.Name), in.PropertyID).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = q.QueryRow(ctx, `INSERT INTO warehouses (name, property_id) VALUES ($1, $2) RETURNING id`,
+				trim(in.Name), in.PropertyID).Scan(&id)
+		}
 		if database.IsUniqueViolation(err) {
 			return Warehouse{}, ErrWarehouseTaken.WithField("body.name")
 		}
@@ -299,6 +305,15 @@ func (s *Service) UpdateWarehouse(ctx context.Context, actor authz.Actor, id uui
 		}
 		if in.IsActive != nil {
 			next.IsActive = *in.IsActive
+		}
+		if cur.IsActive && !next.IsActive {
+			var stocked bool
+			if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM inventory_stock WHERE warehouse_id = $1 AND quantity <> 0)`, id).Scan(&stocked); err != nil {
+				return Warehouse{}, err
+			}
+			if stocked {
+				return Warehouse{}, ErrWarehouseStock
+			}
 		}
 		_, err = q.Exec(ctx, `UPDATE warehouses SET name = $2, is_active = $3, updated_at = now() WHERE id = $1`,
 			id, next.Name, next.IsActive)
@@ -483,8 +498,10 @@ func record(ctx context.Context, q database.Querier, m movement) error {
 	}
 	return audit.Record(ctx, q, audit.Entry{
 		Actor: by, Action: "inventory.movement", Entity: "inventory_movement", EntityID: &id,
-		After: map[string]any{"type": m.Type, "item_id": m.ItemID, "qty": m.Qty, "from": m.From, "to": m.To,
-			"employee": m.Employee, "task_id": m.TaskID, "note": m.Note},
+		After: map[string]any{
+			"type": m.Type, "item_id": m.ItemID, "qty": m.Qty, "from": m.From, "to": m.To,
+			"employee": m.Employee, "task_id": m.TaskID, "note": m.Note,
+		},
 	})
 }
 
@@ -591,8 +608,10 @@ func ReturnFromCustody(ctx context.Context, q database.Querier, by, userID, item
 	if err := addStock(ctx, q, warehouseID, itemID, qty); err != nil {
 		return err
 	}
-	return record(ctx, q, movement{Type: "return", ItemID: itemID, Qty: qty, To: &warehouseID, Employee: &userID,
-		TaskID: taskID, Note: note, By: by})
+	return record(ctx, q, movement{
+		Type: "return", ItemID: itemID, Qty: qty, To: &warehouseID, Employee: &userID,
+		TaskID: taskID, Note: note, By: by,
+	})
 }
 
 // ConsumeFromCustody descuenta de la custodia lo gastado en una tarea.
@@ -634,8 +653,10 @@ func (s *Service) OpenDiscrepancy(ctx context.Context, q database.Querier, tenan
 	}
 	return id, s.bus.Publish(ctx, q, events.Event{
 		Type: EventDiscrepancyOpened, TenantID: tenantID, ActorID: &by,
-		Data: DiscrepancyEvent{ID: id, UserID: userID, ItemName: c.Name, Expected: expected, Returned: returned,
-			TaskID: taskID, TaskNumber: taskNumber},
+		Data: DiscrepancyEvent{
+			ID: id, UserID: userID, ItemName: c.Name, Expected: expected, Returned: returned,
+			TaskID: taskID, TaskNumber: taskNumber,
+		},
 	})
 }
 

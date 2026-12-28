@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -44,6 +45,8 @@ var (
 	ErrUnknownPlace = apperr.New(apperr.KindValidation, "Ese edificio o propiedad no existe.")
 	ErrCodeTaken    = apperr.New(apperr.KindValidation, "Ya hay un espacio con ese código en el edificio.")
 	ErrTaken        = apperr.New(apperr.KindAlreadyExists, "El espacio está ocupado en esas fechas.")
+	ErrCode         = apperr.New(apperr.KindValidation, "Cada espacio lleva un nombre de 1 a 16 letras o números.")
+	ErrInUse        = apperr.New(apperr.KindValidation, "Este espacio tiene un vehículo asignado. Libéralo antes de quitarlo.")
 )
 
 // SpaceRead es un espacio (GET /parking/spaces).
@@ -66,6 +69,18 @@ type SpaceCreate struct {
 	BuildingID *uuid.UUID `json:"building_id,omitempty" format:"uuid"`
 	PropertyID *uuid.UUID `json:"property_id,omitempty" format:"uuid"`
 	Code       string     `json:"code" minLength:"1" maxLength:"16"`
+	Level      string     `json:"level,omitempty" maxLength:"64"`
+	Kind       string     `json:"kind,omitempty" enum:"guest,visitor,staff"`
+	Covered    bool       `json:"covered,omitempty"`
+}
+
+// SpaceBatch es el cuerpo de POST /parking/spaces/batch: varios espacios
+// iguales de un mismo lugar (P-01 a P-20) en una sola llamada.
+type SpaceBatch struct {
+	_          struct{}   `additionalProperties:"true"`
+	BuildingID *uuid.UUID `json:"building_id,omitempty" format:"uuid"`
+	PropertyID *uuid.UUID `json:"property_id,omitempty" format:"uuid"`
+	Codes      []string   `json:"codes" minItems:"1" maxItems:"100"`
 	Level      string     `json:"level,omitempty" maxLength:"64"`
 	Kind       string     `json:"kind,omitempty" enum:"guest,visitor,staff"`
 	Covered    bool       `json:"covered,omitempty"`
@@ -181,40 +196,113 @@ func spaceByID(ctx context.Context, q database.Querier, id uuid.UUID) (SpaceRead
 	return sp, err
 }
 
-// CreateSpace da de alta un espacio en un edificio o una propiedad.
-func (s *Service) CreateSpace(ctx context.Context, actor authz.Actor, in SpaceCreate) (SpaceRead, error) {
-	if (in.BuildingID == nil) == (in.PropertyID == nil) {
-		return SpaceRead{}, ErrPlace.WithField("body.building_id")
+// CreateSpaces da de alta varios espacios iguales: o entran todos o ninguno.
+func (s *Service) CreateSpaces(ctx context.Context, actor authz.Actor, in SpaceBatch) ([]SpaceRead, error) {
+	seen := make(map[string]bool, len(in.Codes))
+	list := make([]SpaceCreate, 0, len(in.Codes))
+	for _, raw := range in.Codes {
+		code := strings.ToUpper(strings.TrimSpace(raw))
+		if n := utf8.RuneCountInString(code); n == 0 || n > 16 {
+			return nil, ErrCode.WithField("body.codes")
+		}
+		if seen[code] {
+			continue
+		}
+		seen[code] = true
+		list = append(list, SpaceCreate{BuildingID: in.BuildingID, PropertyID: in.PropertyID, Code: code, Level: in.Level, Kind: in.Kind, Covered: in.Covered})
 	}
+	return database.InTxValue(ctx, s.db, func(q database.Querier) ([]SpaceRead, error) {
+		if err := checkPlace(ctx, q, in.BuildingID, in.PropertyID); err != nil {
+			return nil, err
+		}
+		out := make([]SpaceRead, 0, len(list))
+		for _, sp := range list {
+			space, err := insertSpace(ctx, q, actor, sp)
+			if errors.Is(err, ErrCodeTaken) {
+				return nil, ErrCodeTaken.WithMessage(fmt.Sprintf("Ya existe el espacio %s en ese lugar.", sp.Code)).WithField("body.codes")
+			}
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, space)
+		}
+		return out, nil
+	})
+}
+
+// checkFree impide quitar un espacio con un vehiculo asignado de hoy en adelante.
+func (s *Service) checkFree(ctx context.Context, q database.Querier, id uuid.UUID) error {
+	today, err := Today(ctx, q, s.now())
+	if err != nil {
+		return err
+	}
+	var busy bool
+	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM parking_assignments WHERE spot_id = $1 AND to_date > $2::date)`, id, today).Scan(&busy); err != nil {
+		return err
+	}
+	if busy {
+		return ErrInUse
+	}
+	return nil
+}
+
+// checkPlace pide un edificio o una propiedad, uno solo, y que exista.
+func checkPlace(ctx context.Context, q database.Querier, building, property *uuid.UUID) error {
+	if (building == nil) == (property == nil) {
+		return ErrPlace.WithField("body.building_id")
+	}
+	var ok bool
+	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM buildings WHERE id = $1) OR EXISTS (SELECT 1 FROM properties WHERE id = $2 AND deleted_at IS NULL)`,
+		building, property).Scan(&ok); err != nil {
+		return err
+	}
+	if !ok {
+		return ErrUnknownPlace.WithField("body.building_id")
+	}
+	return nil
+}
+
+// insertSpace crea el espacio, o trae de vuelta el que se quito con ese mismo
+// codigo: para quien lo escribe otra vez, el codigo esta libre.
+func insertSpace(ctx context.Context, q database.Querier, actor authz.Actor, in SpaceCreate) (SpaceRead, error) {
 	kind := in.Kind
 	if kind == "" {
 		kind = "guest"
 	}
-	return database.InTxValue(ctx, s.db, func(q database.Querier) (SpaceRead, error) {
-		var ok bool
-		if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM buildings WHERE id = $1) OR EXISTS (SELECT 1 FROM properties WHERE id = $2 AND deleted_at IS NULL)`,
-			in.BuildingID, in.PropertyID).Scan(&ok); err != nil {
-			return SpaceRead{}, err
-		}
-		if !ok {
-			return SpaceRead{}, ErrUnknownPlace.WithField("body.building_id")
-		}
-		var id uuid.UUID
-		err := q.QueryRow(ctx, `
+	code, level := strings.ToUpper(strings.TrimSpace(in.Code)), strings.TrimSpace(in.Level)
+	var id uuid.UUID
+	err := q.QueryRow(ctx, `
+		UPDATE parking_spots SET code = $3, level = $4, kind = $5, covered = $6, is_blocked = false, is_active = true, updated_at = now()
+		WHERE coalesce(building_id, property_id) = coalesce($1::uuid, $2::uuid) AND lower(code) = lower($3) AND NOT is_active
+		RETURNING id`, in.BuildingID, in.PropertyID, code, level, kind, in.Covered).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = q.QueryRow(ctx, `
 			INSERT INTO parking_spots (building_id, property_id, code, level, kind, covered)
 			VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-			in.BuildingID, in.PropertyID, strings.ToUpper(strings.TrimSpace(in.Code)), strings.TrimSpace(in.Level), kind, in.Covered).Scan(&id)
-		if uniqueViolation(err) {
-			return SpaceRead{}, ErrCodeTaken.WithField("body.code")
-		}
-		if err != nil {
+			in.BuildingID, in.PropertyID, code, level, kind, in.Covered).Scan(&id)
+	}
+	if uniqueViolation(err) {
+		return SpaceRead{}, ErrCodeTaken.WithField("body.code")
+	}
+	if err != nil {
+		return SpaceRead{}, err
+	}
+	if err := audit.Record(ctx, q, audit.Entry{
+		Actor: &actor.UserID, Action: "parking.space_created", Entity: "parking_spot", EntityID: &id,
+		After: map[string]any{"code": code},
+	}); err != nil {
+		return SpaceRead{}, err
+	}
+	return spaceByID(ctx, q, id)
+}
+
+// CreateSpace da de alta un espacio en un edificio o una propiedad.
+func (s *Service) CreateSpace(ctx context.Context, actor authz.Actor, in SpaceCreate) (SpaceRead, error) {
+	return database.InTxValue(ctx, s.db, func(q database.Querier) (SpaceRead, error) {
+		if err := checkPlace(ctx, q, in.BuildingID, in.PropertyID); err != nil {
 			return SpaceRead{}, err
 		}
-		if err := audit.Record(ctx, q, audit.Entry{Actor: &actor.UserID, Action: "parking.space_created", Entity: "parking_spot", EntityID: &id,
-			After: map[string]any{"code": in.Code}}); err != nil {
-			return SpaceRead{}, err
-		}
-		return spaceByID(ctx, q, id)
+		return insertSpace(ctx, q, actor, in)
 	})
 }
 
@@ -241,6 +329,11 @@ func (s *Service) UpdateSpace(ctx context.Context, actor authz.Actor, id uuid.UU
 			cur.Blocked = *in.Blocked
 		}
 		if in.Active != nil {
+			if cur.Active && !*in.Active {
+				if err := s.checkFree(ctx, q, id); err != nil {
+					return SpaceRead{}, err
+				}
+			}
 			cur.Active = *in.Active
 		}
 		_, err = q.Exec(ctx, `
@@ -252,8 +345,10 @@ func (s *Service) UpdateSpace(ctx context.Context, actor authz.Actor, id uuid.UU
 		if err != nil {
 			return SpaceRead{}, err
 		}
-		if err := audit.Record(ctx, q, audit.Entry{Actor: &actor.UserID, Action: "parking.space_updated", Entity: "parking_spot", EntityID: &id,
-			After: map[string]any{"code": cur.Code, "blocked": cur.Blocked, "active": cur.Active}}); err != nil {
+		if err := audit.Record(ctx, q, audit.Entry{
+			Actor: &actor.UserID, Action: "parking.space_updated", Entity: "parking_spot", EntityID: &id,
+			After: map[string]any{"code": cur.Code, "blocked": cur.Blocked, "active": cur.Active},
+		}); err != nil {
 			return SpaceRead{}, err
 		}
 		return spaceByID(ctx, q, id)
@@ -368,8 +463,10 @@ func (s *Service) Assign(ctx context.Context, actor authz.Actor, in AssignmentCr
 		if err != nil {
 			return AssignmentRead{}, err
 		}
-		if err := audit.Record(ctx, q, audit.Entry{Actor: &actor.UserID, Action: "parking.assigned", Entity: "parking_assignment", EntityID: &id,
-			PropertyID: &propID, After: map[string]any{"space": space.Code, "plate": plate, "from": from, "to": to}}); err != nil {
+		if err := audit.Record(ctx, q, audit.Entry{
+			Actor: &actor.UserID, Action: "parking.assigned", Entity: "parking_assignment", EntityID: &id,
+			PropertyID: &propID, After: map[string]any{"space": space.Code, "plate": plate, "from": from, "to": to},
+		}); err != nil {
 			return AssignmentRead{}, err
 		}
 		return assignmentByID(ctx, q, id)
@@ -415,8 +512,10 @@ func (s *Service) Release(ctx context.Context, actor authz.Actor, id uuid.UUID) 
 		if _, err := q.Exec(ctx, `DELETE FROM parking_assignments WHERE id = $1`, id); err != nil {
 			return err
 		}
-		return audit.Record(ctx, q, audit.Entry{Actor: &actor.UserID, Action: "parking.released", Entity: "parking_assignment", EntityID: &id,
-			Before: map[string]any{"space": a.SpaceCode, "plate": a.Plate, "reservation": a.ReservationCode}})
+		return audit.Record(ctx, q, audit.Entry{
+			Actor: &actor.UserID, Action: "parking.released", Entity: "parking_assignment", EntityID: &id,
+			Before: map[string]any{"space": a.SpaceCode, "plate": a.Plate, "reservation": a.ReservationCode},
+		})
 	})
 }
 

@@ -273,7 +273,7 @@ func lowItems(ctx context.Context, q database.Querier) ([]lowItem, error) {
 // primero) y su severidad: alta si alguna se quedo en cero.
 func lowMessage(group []lowItem) (message, severity string) {
 	worst := group[0]
-	message = fmt.Sprintf("%s: %s de %s %s en %s", worst.Name, num(worst.Quantity), num(worst.Min), worst.Unit, worst.Warehouse)
+	message = fmt.Sprintf("%s: %s de %s %s en %s", worst.Name, num(worst.Quantity), num(worst.Min), plural(worst.Unit), worst.Warehouse)
 	if extra := len(group) - 1; extra > 0 {
 		message += fmt.Sprintf(" y %d bodega%s más", extra, map[bool]string{true: "s", false: ""}[extra > 1])
 	}
@@ -282,6 +282,23 @@ func lowMessage(group []lowItem) (message, severity string) {
 		severity = alerts.SeverityHigh
 	}
 	return strings.Join(strings.Fields(message), " "), severity
+}
+
+// plural pone en plural la unidad que escribio la empresa ("rollo", "unidad");
+// las abreviaturas y lo que ya viene en plural quedan igual.
+func plural(unit string) string {
+	switch unit {
+	case "unidad":
+		return "unidades"
+	case "galón":
+		return "galones"
+	case "par":
+		return "pares"
+	}
+	if strings.HasSuffix(unit, "a") || strings.HasSuffix(unit, "e") || strings.HasSuffix(unit, "o") {
+		return unit + "s"
+	}
+	return unit
 }
 
 func num(f float64) string {

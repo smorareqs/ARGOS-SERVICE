@@ -71,6 +71,13 @@ type Pin struct {
 	Status      string    `db:"-" json:"status" enum:"incident,cleaning,late,pending,occupied,ready" doc:"incident si tiene incidencias abiertas; cleaning, late y pending vienen de tareas; occupied si hay huesped en casa (reservas)."`
 }
 
+// SetupStep es un paso para echar a andar la empresa.
+type SetupStep struct {
+	Key      string `json:"key" enum:"property,team,checklist,reservation,brand"`
+	Done     bool   `json:"done"`
+	Optional bool   `json:"optional" doc:"No hace falta para dar por terminada la guia."`
+}
+
 // Dashboard es la respuesta de GET /dashboard.
 type Dashboard struct {
 	Date      string                 `json:"date" format:"date" doc:"Hoy en la zona horaria de la empresa."`
@@ -84,6 +91,8 @@ type Dashboard struct {
 	// Reservations: llegadas, salidas y estancias de hoy (fase 4). available
 	// es false sin reservations.read o sin la bandera reservations.
 	Reservations reservations.Today `json:"reservations"`
+	// Setup: solo los pasos que esta persona puede hacer.
+	Setup []SetupStep `json:"setup" doc:"Primeros pasos de la empresa, en orden. Vacio cuando ya no falta ninguno obligatorio o si la persona no puede hacerlos."`
 }
 
 // Service arma el Inicio.
@@ -115,7 +124,7 @@ func (s *Service) Get(ctx context.Context, actor authz.Actor) (Dashboard, error)
 		d := Dashboard{
 			TopAlerts: []alerts.AlertRead{}, Upcoming: []maintenance.PlanRead{}, Pins: []Pin{},
 			Activity: []audit.EntryRead{}, Alerts: alerts.Summary{ByType: []alerts.TypeCount{}},
-			Tasks: Tasks{Ranking: []RankRow{}},
+			Tasks: Tasks{Ranking: []RankRow{}}, Setup: []SetupStep{},
 		}
 		if err := q.QueryRow(ctx, `
 			SELECT to_char(($1::timestamptz AT TIME ZONE timezone)::date, 'YYYY-MM-DD')
@@ -152,6 +161,9 @@ func (s *Service) fill(ctx context.Context, q database.Querier, actor authz.Acto
 	}
 	occupied, err := s.fillReservations(ctx, q, actor, scope, d)
 	if err != nil {
+		return err
+	}
+	if d.Setup, err = setup(ctx, q, actor); err != nil {
 		return err
 	}
 	if can[authz.PropertiesRead] {
@@ -212,6 +224,51 @@ func (s *Service) fillReservations(ctx context.Context, q database.Querier, acto
 		return nil, err
 	}
 	return reservations.OccupiedToday(ctx, q, d.Date)
+}
+
+// setup mira que falta para empezar a trabajar: una propiedad, el equipo, un
+// checklist, una reserva (o un calendario iCal) y el logo. Una sola consulta de
+// existencia por paso; cuando ya no falta nada obligatorio devuelve vacio.
+func setup(ctx context.Context, q database.Querier, actor authz.Actor) ([]SetupStep, error) {
+	can := actor.Permissions
+	out := []SetupStep{}
+	if !can[authz.PropertiesManage] && !can[authz.UsersManage] && !can[authz.ReservationsManage] {
+		return out, nil
+	}
+	var property, team, checklist, reservation, brand, bookings bool
+	if err := q.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM properties WHERE deleted_at IS NULL),
+		       (SELECT count(*) > 1 FROM shared.memberships WHERE tenant_id = t.id)
+		         OR EXISTS (SELECT 1 FROM shared.invitations WHERE tenant_id = t.id AND status = 'pending'),
+		       EXISTS (SELECT 1 FROM checklist_templates),
+		       EXISTS (SELECT 1 FROM reservations) OR EXISTS (SELECT 1 FROM property_ical_feeds),
+		       t.logo_key IS NOT NULL,
+		       coalesce((t.features->>'reservations')::bool, false)
+		FROM shared.tenants t WHERE t.id = $1`, actor.TenantID).
+		Scan(&property, &team, &checklist, &reservation, &brand, &bookings); err != nil {
+		return nil, err
+	}
+	missing := false
+	for _, st := range []struct {
+		show bool
+		step SetupStep
+	}{
+		{can[authz.PropertiesManage], SetupStep{Key: "property", Done: property}},
+		{can[authz.UsersManage], SetupStep{Key: "team", Done: team}},
+		{can[authz.PropertiesManage], SetupStep{Key: "checklist", Done: checklist}},
+		{can[authz.ReservationsManage] && bookings, SetupStep{Key: "reservation", Done: reservation}},
+		{can[authz.TenantSettings], SetupStep{Key: "brand", Done: brand, Optional: true}},
+	} {
+		if !st.show {
+			continue
+		}
+		out = append(out, st.step)
+		missing = missing || (!st.step.Done && !st.step.Optional)
+	}
+	if !missing {
+		return []SetupStep{}, nil
+	}
+	return out, nil
 }
 
 func pins(ctx context.Context, q database.Querier, scope authz.PropertyScope, status map[uuid.UUID]string, occupied map[uuid.UUID]bool) ([]Pin, error) {
