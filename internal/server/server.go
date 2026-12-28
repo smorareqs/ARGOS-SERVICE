@@ -3,6 +3,7 @@
 package server
 
 import (
+	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -21,6 +22,7 @@ import (
 	"github.com/smorareqs/argos-service/internal/core/i18n"
 	"github.com/smorareqs/argos-service/internal/core/ratelimit"
 	"github.com/smorareqs/argos-service/internal/core/reqctx"
+	"github.com/smorareqs/argos-service/internal/core/reqlog"
 )
 
 const (
@@ -32,8 +34,9 @@ const (
 func New(cfg config.Config, log *slog.Logger, svc app.Services) http.Handler {
 	router := chi.NewMux()
 	router.Use(middleware.RequestID)
-	router.Use(accessLog(log))
+	router.Use(accessLog(log, svc.Failures))
 	router.Use(middleware.Recoverer)
+	router.Use(notePanic)
 	router.Use(corsHandler(cfg.CORSOrigins))
 	router.Use(api.WithClientIP(cfg.TrustProxy))
 	router.Use(i18n.Middleware)
@@ -101,7 +104,23 @@ func corsHandler(origins []string) func(http.Handler) http.Handler {
 	return cors.Handler(opts)
 }
 
-func accessLog(log *slog.Logger) func(http.Handler) http.Handler {
+// notePanic deja la causa de un panic en la Trace y lo suelta de nuevo:
+// Recoverer responde el 500 y escribe la traza.
+func notePanic(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if v := recover(); v != nil {
+				reqctx.Fail(r.Context(), fmt.Sprintf("panic: %v", v))
+				panic(v)
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+// accessLog registra cada peticion y guarda por un rato las que fallaron, para
+// adjuntarlas a una sugerencia (modulo feedback).
+func accessLog(log *slog.Logger, failures *reqlog.Recorder) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
@@ -122,6 +141,12 @@ func accessLog(log *slog.Logger) func(http.Handler) http.Handler {
 				"tenant_id", trace.TenantID,
 				"user_id", trace.UserID,
 			)
+			if status >= http.StatusBadRequest {
+				failures.Add(trace.UserID, reqlog.Entry{
+					At: start.UTC(), Method: r.Method, Path: r.URL.Path, Status: status,
+					DurationMS: time.Since(start).Milliseconds(), RequestID: middleware.GetReqID(r.Context()), Error: trace.Error,
+				})
+			}
 		})
 	}
 }

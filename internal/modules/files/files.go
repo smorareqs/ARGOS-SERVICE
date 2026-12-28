@@ -41,6 +41,8 @@ type Rule struct {
 	// OwnerRead: quien subio el archivo tambien lo puede ver aunque no tenga
 	// los permisos de Read (p. ej. su propia selfie de marcaje).
 	OwnerRead bool
+	// AnyMember: lo sube cualquier persona de la empresa, sin un permiso concreto.
+	AnyMember bool
 }
 
 var imageTypes = []string{"image/png", "image/jpeg", "image/webp"}
@@ -129,13 +131,17 @@ var Rules = map[string]Rule{
 	"chat/image": {
 		Upload: authz.ChatInternal, Read: []authz.Permission{authz.ChatInternal, authz.ChatGuest}, Types: imageTypes, MaxBytes: 10 << 20,
 	},
+	// Captura de pantalla de una sugerencia (POST /feedback). Privada: puede
+	// mostrar nomina o datos de huespedes, asi que solo se ve en la consola de
+	// ARGOS. Se borra a los 90 dias.
+	"feedback/screenshot": {AnyMember: true, Types: imageTypes, MaxBytes: 8 << 20, Private: true},
 }
 
 var videoTypes = []string{"video/mp4", "video/quicktime", "video/webm"}
 
 // CanUpload indica si alguno de los permisos deja subir este tipo de archivo.
 func (r Rule) CanUpload(perms map[authz.Permission]bool) bool {
-	if perms[r.Upload] {
+	if r.AnyMember || perms[r.Upload] {
 		return true
 	}
 	for _, p := range r.OrUpload {

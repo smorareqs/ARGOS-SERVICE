@@ -14,7 +14,8 @@ import (
 // SchemaPrefix se antepone al slug para nombrar el schema del tenant.
 const SchemaPrefix = "tenant_"
 
-const tenantColumns = `id, slug, name, schema_name, is_active, timezone, currency, logo_key, features, settings, created_at, updated_at`
+const tenantColumns = `id, slug, name, schema_name, is_active, timezone, currency, logo_key, features, feedback_enabled, settings,
+	created_at, updated_at`
 
 const selectTenant = `SELECT ` + tenantColumns + ` FROM shared.tenants`
 
@@ -75,7 +76,7 @@ func (r *Repository) Add(ctx context.Context, t Tenant) (Tenant, error) {
 func (r *Repository) ListWithStats(ctx context.Context, limit, offset int) ([]TenantStats, error) {
 	rows, err := r.q.Query(ctx, `
 		SELECT t.id, t.slug, t.name, t.schema_name, t.is_active, t.timezone, t.currency, t.logo_key, t.features,
-		       t.settings, t.created_at, t.updated_at,
+		       t.feedback_enabled, t.settings, t.created_at, t.updated_at,
 		       (SELECT count(*) FROM shared.memberships m WHERE m.tenant_id = t.id)::int AS members,
 		       (SELECT count(*) FROM shared.memberships m WHERE m.tenant_id = t.id AND m.status = 'active')::int AS active_members,
 		       (SELECT max(rt.last_used_at) FROM shared.refresh_tokens rt WHERE rt.tenant_id = t.id) AS last_activity
@@ -128,11 +129,11 @@ func (r *Repository) one(ctx context.Context, sql string, args ...any) (*Tenant,
 	return &tenant, nil
 }
 
-// Update guarda nombre, estado y banderas.
+// Update guarda nombre, estado, banderas y sugerencias.
 func (r *Repository) Update(ctx context.Context, t Tenant) error {
 	_, err := r.q.Exec(ctx, `
-		UPDATE shared.tenants SET name = $2, is_active = $3, features = $4, updated_at = now() WHERE id = $1`,
-		t.ID, t.Name, t.IsActive, t.Features)
+		UPDATE shared.tenants SET name = $2, is_active = $3, features = $4, feedback_enabled = $5, updated_at = now()
+		WHERE id = $1`, t.ID, t.Name, t.IsActive, t.Features, t.FeedbackEnabled)
 	return err
 }
 

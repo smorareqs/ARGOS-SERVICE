@@ -320,6 +320,15 @@ var en = map[string]string{
 	"El colaborador ya dio su acuse: la evaluación no se puede cambiar.": "The staff member already acknowledged it: the evaluation can't be changed.",
 	"Ya diste acuse de esta evaluación.":                                 "You've already acknowledged this evaluation.",
 
+	// feedback/feedback.go
+	"Las sugerencias no están activas en tu empresa.":                    "Suggestions aren't turned on for your company.",
+	"Mandaste muchas sugerencias seguidas. Intenta de nuevo en un rato.": "You've sent many suggestions in a row. Try again in a while.",
+	"Escribe un título.":                                       "Enter a title.",
+	"Cuéntanos qué pasó o qué mejorarías.":                     "Tell us what happened or what you'd improve.",
+	"La captura no se subió bien. Quítala o intenta de nuevo.": "The screenshot didn't upload properly. Remove it or try again.",
+	"Esa sugerencia ya no existe.":                             "That suggestion no longer exists.",
+	"El filtro de empresa no es válido.":                       "The company filter isn't valid.",
+
 	// files/files.go
 	"El archivo no existe.":                                "That file doesn't exist.",
 	"Ese tipo de archivo no se puede subir aquí.":          "That type of file can't be uploaded here.",

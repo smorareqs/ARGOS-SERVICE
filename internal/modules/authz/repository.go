@@ -15,6 +15,7 @@ const selectMembershipView = `SELECT m.id AS membership_id, m.status,
        t.settings->'brand' AS tenant_brand, t.settings->>'wordmark_key' AS tenant_wordmark_key,
        t.schema_name AS tenant_schema, t.is_active AS tenant_active,
        t.timezone AS tenant_timezone, t.currency AS tenant_currency, t.features AS tenant_features,
+       t.feedback_enabled AS tenant_feedback,
        coalesce((SELECT s.status FROM shared.subscriptions s WHERE s.tenant_id = t.id), 'active') AS tenant_billing_status,
        r.id AS role_id, r.key AS role_key, r.name AS role_name, r.scoped AS role_scoped, r.permissions_version
 FROM shared.memberships m

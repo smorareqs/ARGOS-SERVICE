@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/smorareqs/argos-service/internal/core/apperr"
+	"github.com/smorareqs/argos-service/internal/core/reqctx"
 )
 
 const internalErrorMessage = "Error interno del servidor."
@@ -65,6 +66,7 @@ func (e *errorWithHeaders) GetHeaders() http.Header { return e.headers }
 func (e *errorWithHeaders) Unwrap() error { return e.StatusError }
 
 func classify(ctx context.Context, err error) (int, string) {
+	reqctx.Fail(ctx, err.Error())
 	var domainErr *apperr.Error
 	if !errors.As(err, &domainErr) {
 		slog.ErrorContext(ctx, "Error no controlado", "error", err)

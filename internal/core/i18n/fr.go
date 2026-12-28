@@ -320,6 +320,15 @@ var fr = map[string]string{ //nolint:gosec // G101: "mot de passe" es texto, no 
 	"El colaborador ya dio su acuse: la evaluación no se puede cambiar.": "Le collaborateur a déjà accusé réception : l'évaluation ne peut plus être modifiée.",
 	"Ya diste acuse de esta evaluación.":                                 "Vous avez déjà accusé réception de cette évaluation.",
 
+	// feedback/feedback.go
+	"Las sugerencias no están activas en tu empresa.":                    "Les suggestions ne sont pas activées dans votre entreprise.",
+	"Mandaste muchas sugerencias seguidas. Intenta de nuevo en un rato.": "Vous avez envoyé beaucoup de suggestions à la suite. Réessayez dans un moment.",
+	"Escribe un título.":                                       "Écrivez un titre.",
+	"Cuéntanos qué pasó o qué mejorarías.":                     "Dites-nous ce qui s'est passé ou ce que vous amélioreriez.",
+	"La captura no se subió bien. Quítala o intenta de nuevo.": "La capture n'a pas été envoyée correctement. Retirez-la ou réessayez.",
+	"Esa sugerencia ya no existe.":                             "Cette suggestion n'existe plus.",
+	"El filtro de empresa no es válido.":                       "Le filtre d'entreprise n'est pas valide.",
+
 	// files/files.go
 	"El archivo no existe.":                                "Le fichier n'existe pas.",
 	"Ese tipo de archivo no se puede subir aquí.":          "Ce type de fichier ne peut pas être envoyé ici.",

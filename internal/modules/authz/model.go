@@ -65,6 +65,8 @@ type MembershipView struct {
 	TenantTimezone    string            `db:"tenant_timezone"`
 	TenantCurrency    string            `db:"tenant_currency"`
 	TenantFeatures    map[string]bool   `db:"tenant_features"`
+	// TenantFeedback: la empresa tiene el boton de sugerencias.
+	TenantFeedback bool `db:"tenant_feedback"`
 	// TenantBillingStatus es el estado de la suscripcion (fase 6).
 	TenantBillingStatus string    `db:"tenant_billing_status"`
 	RoleID              uuid.UUID `db:"role_id"`
