@@ -494,7 +494,7 @@ func TestLowStockJob(t *testing.T) {
 		t.Errorf("no se duplica: %d", n)
 	}
 	list := items(o.do(http.MethodGet, "/api/v1/alerts?type=low_stock", o.admin, nil))
-	if len(list) != 1 || list[0]["message"] != "Toallas: 3 de 10 pza en Bodega central" || list[0]["entity_id"] != towels.String() {
+	if len(list) != 1 || list[0]["message"] != "Toallas: 3 de 10 pzas en Bodega central" || list[0]["entity_id"] != towels.String() {
 		t.Fatalf("mensaje: %v", list)
 	}
 	if err := testDB.InTx(ctx, func(q database.Querier) error {
@@ -543,6 +543,63 @@ func TestAssetDocuments(t *testing.T) {
 }
 
 // Indicadores (W-G5) e Inicio (W-B1) con alcance y permisos.
+// La guia de primeros pasos del inicio: solo lo que cada quien puede hacer, y
+// desaparece cuando ya no falta nada obligatorio.
+func TestDashboardSetup(t *testing.T) {
+	e := setup(t)
+	tenant := e.tenant("nueva", "Empresa nueva")
+	e.member("dueno@nueva.gt", map[uuid.UUID]authz.RoleKey{tenant: authz.RoleAdmin})
+	admin, _ := e.session("dueno@nueva.gt")
+	steps := func(token string) map[string]bool {
+		t.Helper()
+		d := e.do(http.MethodGet, "/api/v1/dashboard", token, nil)
+		expect(t, d, http.StatusOK)
+		out := map[string]bool{}
+		for _, raw := range d.body["setup"].([]any) {
+			st := raw.(map[string]any)
+			out[st["key"].(string)] = st["done"].(bool)
+		}
+		return out
+	}
+	got := steps(admin)
+	if len(got) < 4 || got["property"] || got["team"] || got["checklist"] || got["brand"] {
+		t.Fatalf("empresa vacia: %v", got)
+	}
+	property := e.do(http.MethodPost, "/api/v1/properties", admin, map[string]any{"code": "N-1", "name": "Casa", "type": "house"})
+	expect(t, property, http.StatusCreated)
+	e.member("limpia@nueva.gt", map[uuid.UUID]authz.RoleKey{tenant: authz.RoleCleaner})
+	if got = steps(admin); !got["property"] || !got["team"] || got["checklist"] {
+		t.Fatalf("con propiedad y equipo: %v", got)
+	}
+	cleaner, _ := e.session("limpia@nueva.gt")
+	if got = steps(cleaner); len(got) != 0 {
+		t.Fatalf("limpieza no configura la empresa: %v", got)
+	}
+	expect(t, e.do(http.MethodPost, "/api/v1/checklist-templates", admin, map[string]any{
+		"name": "Salida", "items": []map[string]any{{"section": "Dormitorio", "text": "Tender la cama"}},
+	}), http.StatusCreated)
+	if _, pending := got["reservation"]; pending {
+		t.Fatalf("reservas no es de limpieza: %v", got)
+	}
+	got = steps(admin)
+	if _, asks := got["reservation"]; asks {
+		if got["reservation"] || !got["checklist"] {
+			t.Fatalf("falta solo la reserva: %v", got)
+		}
+		channels := e.do(http.MethodGet, "/api/v1/channels", admin, nil)
+		expect(t, channels, http.StatusOK)
+		day := time.Now().Format(time.DateOnly)
+		expect(t, e.do(http.MethodPost, "/api/v1/reservations", admin, map[string]any{
+			"property_id": property.body["id"], "channel_id": items(channels)[0]["id"], "check_in_date": addDays(day, 2), "check_out_date": addDays(day, 4),
+			"guest": map[string]any{"full_name": "Ana Paz"},
+		}), http.StatusCreated)
+		got = steps(admin)
+	}
+	if len(got) != 0 {
+		t.Fatalf("solo faltaba el logo, que es opcional: %v", got)
+	}
+}
+
 func TestMetricsAndDashboard(t *testing.T) {
 	e := setup(t)
 	o := e.ops()

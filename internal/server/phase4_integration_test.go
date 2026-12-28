@@ -473,7 +473,7 @@ func TestIcalSync(t *testing.T) {
 	}
 	// Una URL que falla deja el mensaje para la persona.
 	expect(t, o.do(http.MethodPatch, "/api/v1/ical-feeds/"+feedID, o.admin, map[string]any{"url": srv.URL + "/no-existe.ics"}), http.StatusOK)
-	if r := pull(); r["ok"] != false || r["error"] != "El canal respondió 404." {
+	if r := pull(); r["ok"] != false || r["error"] != "Ese enlace ya no funciona. Cópialo otra vez en el canal y cámbialo aquí." {
 		t.Fatalf("error de lectura: %v", r)
 	}
 }

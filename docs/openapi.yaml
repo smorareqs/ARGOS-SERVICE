@@ -2249,6 +2249,13 @@ components:
             - "null"
         reservations:
           $ref: "#/components/schemas/Today"
+        setup:
+          description: Primeros pasos de la empresa, en orden. Vacio cuando ya no falta ninguno obligatorio o si la persona no puede hacerlos.
+          items:
+            $ref: "#/components/schemas/SetupStep"
+          type:
+            - array
+            - "null"
         tasks:
           $ref: "#/components/schemas/Tasks"
         top_alerts:
@@ -2275,6 +2282,7 @@ components:
         - activity
         - tasks
         - reservations
+        - setup
       type: object
     DayCount:
       additionalProperties: false
@@ -11327,6 +11335,27 @@ components:
           format: uuid
           type: string
       type: object
+    SetupStep:
+      additionalProperties: false
+      properties:
+        done:
+          type: boolean
+        key:
+          enum:
+            - property
+            - team
+            - checklist
+            - reservation
+            - brand
+          type: string
+        optional:
+          description: No hace falta para dar por terminada la guia.
+          type: boolean
+      required:
+        - key
+        - done
+        - optional
+      type: object
     Shift:
       additionalProperties: false
       properties:
@@ -11520,6 +11549,37 @@ components:
         - attendance
         - tasks
         - incentives
+      type: object
+    SpaceBatch:
+      additionalProperties: true
+      properties:
+        building_id:
+          format: uuid
+          type: string
+        codes:
+          items:
+            type: string
+          maxItems: 100
+          minItems: 1
+          type:
+            - array
+            - "null"
+        covered:
+          type: boolean
+        kind:
+          enum:
+            - guest
+            - visitor
+            - staff
+          type: string
+        level:
+          maxLength: 64
+          type: string
+        property_id:
+          format: uuid
+          type: string
+      required:
+        - codes
       type: object
     SpaceCreate:
       additionalProperties: true
@@ -20981,6 +21041,44 @@ paths:
       security:
         - bearerAuth: []
       summary: Agregar un espacio
+      tags:
+        - parqueos
+  /api/v1/parking/spaces/batch:
+    post:
+      description: "Del mismo lugar, nivel y tipo. Entran todos o ninguno: si un codigo ya existe, 422 con cual."
+      operationId: create-parking-spaces
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SpaceBatch"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/SpaceRead"
+                type:
+                  - array
+                  - "null"
+          description: Created
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearerAuth: []
+      summary: Agregar varios espacios
       tags:
         - parqueos
   /api/v1/parking/spaces/{space_id}:

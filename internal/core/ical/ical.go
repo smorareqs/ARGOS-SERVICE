@@ -46,6 +46,7 @@ var (
 	ErrPrivate  = &Error{"La dirección apunta a una red privada."}
 	ErrTooLarge = &Error{"El calendario es demasiado grande."}
 	ErrFormat   = &Error{"La dirección no devuelve un calendario iCal."}
+	ErrGone     = &Error{"Ese enlace ya no funciona. Cópialo otra vez en el canal y cámbialo aquí."}
 	ErrTimeout  = &Error{"El canal tardó demasiado en responder."}
 )
 
@@ -133,8 +134,12 @@ func (f *Fetcher) Fetch(ctx context.Context, raw string, loc *time.Location) ([]
 		return nil, fetchError(err)
 	}
 	defer func() { _ = res.Body.Close() }()
-	if res.StatusCode != http.StatusOK {
-		return nil, &Error{fmt.Sprintf("El canal respondió %d.", res.StatusCode)}
+	switch res.StatusCode {
+	case http.StatusOK:
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusGone:
+		return nil, ErrGone
+	default:
+		return nil, &Error{fmt.Sprintf("El canal falló (%d). Se intenta de nuevo solo.", res.StatusCode)}
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxBytes+1))
 	if err != nil {

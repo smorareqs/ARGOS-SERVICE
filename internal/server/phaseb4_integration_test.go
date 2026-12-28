@@ -129,6 +129,37 @@ func TestGuestParkingAreasAndSecurity(t *testing.T) {
 		t.Fatalf("el huesped B no ve el parqueo de A: %v", gpb.list)
 	}
 
+	// Varios espacios de un solo: entran todos o ninguno.
+	batch := o.do(http.MethodPost, "/api/v1/parking/spaces/batch", o.admin, map[string]any{
+		"building_id": bid, "codes": []string{"p-01", "P-02", "P-01"}, "level": "Sótano 1", "kind": "visitor", "covered": true,
+	})
+	expect(t, batch, http.StatusCreated)
+	if len(batch.list) != 2 || batch.list[0].(map[string]any)["code"] != "P-01" || batch.list[1].(map[string]any)["kind"] != "visitor" {
+		t.Fatalf("espacios en grupo: %v", batch.list)
+	}
+	repeated := o.do(http.MethodPost, "/api/v1/parking/spaces/batch", o.admin, map[string]any{"building_id": bid, "codes": []string{"P-03", "P-02"}})
+	expect(t, repeated, http.StatusUnprocessableEntity)
+	if !strings.Contains(message(repeated), "P-02") {
+		t.Errorf("codigo repetido: %s", message(repeated))
+	}
+	if spaces := o.do(http.MethodGet, "/api/v1/parking/spaces?all=true", o.admin, nil); len(spaces.list) != 3 {
+		t.Fatalf("P-03 no debio entrar: %v", spaces.list)
+	}
+	expect(t, o.do(http.MethodPost, "/api/v1/parking/spaces/batch", o.security, map[string]any{"building_id": bid, "codes": []string{"X"}}), http.StatusForbidden)
+	// Con un vehiculo asignado no se quita; libre si, y su codigo se puede usar otra vez.
+	busy := o.do(http.MethodPatch, "/api/v1/parking/spaces/"+sid, o.admin, map[string]any{"active": false})
+	expect(t, busy, http.StatusUnprocessableEntity)
+	if !strings.Contains(message(busy), "vehículo asignado") {
+		t.Errorf("espacio en uso: %s", message(busy))
+	}
+	p02 := batch.list[1].(map[string]any)["id"].(string)
+	expect(t, o.do(http.MethodPatch, "/api/v1/parking/spaces/"+p02, o.admin, map[string]any{"active": false}), http.StatusOK)
+	back := o.do(http.MethodPost, "/api/v1/parking/spaces", o.admin, map[string]any{"building_id": bid, "code": "P-02", "level": "Sótano 3"})
+	expect(t, back, http.StatusCreated)
+	if back.body["id"] != p02 || back.body["level"] != "Sótano 3" || back.body["active"] != true {
+		t.Fatalf("el espacio vuelve con lo nuevo: %v", back.body)
+	}
+
 	// --- Areas comunes ------------------------------------------------------------
 	area := o.do(http.MethodPost, "/api/v1/shared-areas", o.admin, map[string]any{
 		"building_id": bid, "name": "Piscina de la terraza", "capacity": 1, "opens": "07:00", "closes": "21:00", "block": 60,

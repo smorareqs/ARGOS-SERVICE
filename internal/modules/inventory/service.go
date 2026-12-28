@@ -64,6 +64,7 @@ var (
 
 	ErrSKUTaken          = apperr.New(apperr.KindValidation, "Ya hay un artículo con ese código.")
 	ErrWarehouseTaken    = apperr.New(apperr.KindValidation, "Ya hay una bodega con ese nombre o para esa propiedad.")
+	ErrWarehouseStock    = apperr.New(apperr.KindValidation, "Esta bodega todavía tiene artículos. Trasládalos a otra antes de quitarla.")
 	ErrUnknownItem       = apperr.New(apperr.KindValidation, "Ese artículo no existe o está inactivo.")
 	ErrUnknownWarehouse  = apperr.New(apperr.KindValidation, "Esa bodega no existe o está inactiva.")
 	ErrUnknownProperty   = apperr.New(apperr.KindValidation, "Esa propiedad no existe.")
